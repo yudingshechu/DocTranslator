@@ -1,0 +1,2 @@
+# OCR for text inside raster images (scans, photos, PNG charts). Installed automatically if possible.
+rapidocr_onnxruntime

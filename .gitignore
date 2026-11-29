@@ -1,0 +1,29 @@
+# Your translations, downloads and logs – never commit
+outputs/
+*.zip
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Per-installation state
+.first_run_done
+.cache/
+settings.json
+.env
+
+# Editors / OS
+.vscode/
+.idea/
+.claude/
+Thumbs.db
+.DS_Store
+
+# LaTeX by-products (if you compile inside the repo)
+*.aux
+*.log
+*.out
+*.toc

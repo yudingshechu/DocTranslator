@@ -1,0 +1,3 @@
+
+ OCR could not be installed - everything else works.
+ 图片文字识别组件未能安装，其他功能正常。

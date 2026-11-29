@@ -1,0 +1,13 @@
+
+ ---------------------------------------------------------------------------
+  Python was not found (or is older than 3.10).
+  1. Install Python 3.13 from https://www.python.org/downloads/
+     (the download page opens now).
+  2. In the first setup screen tick  "Add python.exe to PATH".
+  3. Then double-click DocTranslator.bat again.
+
+  未找到 Python（或版本低于 3.10）。
+  1. 从 https://www.python.org/downloads/ 安装 Python 3.13（下载页面已自动打开）。
+  2. 安装程序第一页务必勾选 "Add python.exe to PATH"。
+  3. 安装完成后，再双击 DocTranslator.bat。
+ ---------------------------------------------------------------------------

@@ -1,0 +1,28 @@
+==============================================================================
+  DocTranslator - first start / 首次启动
+==============================================================================
+
+ REQUIREMENTS
+  1. Python 3.10 - 3.13 (tested with 3.13), from https://www.python.org/downloads/
+     During setup tick "Add python.exe to PATH".
+  2. Internet connection. On this first start about 300 MB of Python packages
+     are installed (Gradio web page, PDF reader, OCR). This happens only once.
+  3. An API key from an AI provider (GWDG / KISSKI, DeepSeek, OpenAI, Claude,
+     Qwen ...). You paste it in the app. It is never saved.
+  4. Optional, only for PDF output: MiKTeX from https://miktex.org/download
+     (in MiKTeX Console > Settings choose "Always install missing packages").
+     Without it you still get the translation as Markdown + translated figures.
+
+ 系统要求
+  1. Python 3.10 - 3.13（已在 3.13 测试），下载：https://www.python.org/downloads/
+     安装时务必勾选 "Add python.exe to PATH"。
+  2. 需要联网。首次启动会自动安装约 300 MB 的 Python 组件
+     （网页界面、PDF 读取、图片文字识别），只需一次。
+  3. 一个 AI 服务商的 API 密钥（GWDG/KISSKI、DeepSeek、OpenAI、Claude、通义千问等），
+     在程序页面里粘贴即可。密钥不会被保存。
+  4. 可选，仅用于生成 PDF：MiKTeX，下载：https://miktex.org/download
+     （在 MiKTeX Console > Settings 选择 "Always install missing packages"）。
+     不装也能用：译文以 Markdown 文件和翻译后的图片输出。
+
+ Full guide / 完整说明: INSTALL.txt
+==============================================================================

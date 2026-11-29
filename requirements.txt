@@ -1,0 +1,8 @@
+pymupdf>=1.25
+pillow
+beautifulsoup4
+lxml
+httpx
+openai>=1.40
+anthropic>=0.70
+gradio>=5

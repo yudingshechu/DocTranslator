@@ -1,0 +1,409 @@
+# DocTranslator
+
+**Translate whole documents with an LLM of your choice — body text, headings, tables *and the text inside figures* — into a clean Markdown file and a typeset PDF.**
+
+DocTranslator is a small local app for translating **PDF, EPUB, HTML and Markdown/TXT** files, built for scholarly and professional texts such as papers, book chapters and reports. It runs on your own computer as a web page in your browser. You bring an API key from any supported provider (GWDG/KISSKI, DeepSeek, OpenAI, Anthropic Claude, Qwen, Kimi, Zhipu, Gemini, OpenRouter, a local Ollama model …). The app handles extraction, chunking, prompting, figure overlay, assembly and PDF typesetting.
+
+It was written for translating academic texts into **Chinese** with an academic-translation convention set: 术语（English） on first use, 【译注】 flags and a 译者说明. Other target languages work too.
+
+> 中文简介：DocTranslator 是一个本地运行的文档翻译工具，可调用任意大语言模型 API 翻译 PDF / EPUB / HTML / Markdown，包括正文、标题、表格以及**图片中的文字**，输出 Markdown 和排版好的 PDF。双击即可使用，无需命令行。安装说明见 [`INSTALL.txt`](INSTALL.txt)（中英双语）。
+
+---
+
+## Contents
+
+- [Features](#features)
+- [Quick start (Windows)](#quick-start-windows)
+- [Using the app](#using-the-app)
+- [How it works](#how-it-works)
+- [Supported providers](#supported-providers)
+- [Translation conventions](#translation-conventions)
+- [Output files](#output-files)
+- [Command line](#command-line)
+- [Configuration files](#configuration-files)
+- [Privacy and security](#privacy-and-security)
+- [Limitations](#limitations)
+- [Troubleshooting](#troubleshooting)
+- [Sharing with others](#sharing-with-others)
+- [Project structure](#project-structure)
+- [Development](#development)
+- [Acknowledgements](#acknowledgements)
+- [License](#license)
+
+---
+
+## Features
+
+| | |
+|---|---|
+| **Input formats** | PDF (text layer), scanned PDF pages (via a vision model), EPUB, HTML/XHTML, Markdown, TXT |
+| **Everything is translated** | Body text, headings, lists, quotations, table cells, figure and table captions, and the **text inside figures** (axis titles, legends, labels) |
+| **Figures stay figures** | Vector charts in PDFs: original text removed, translation typeset at the same position, size, colour and angle. Raster images: text found by OCR and repainted. A legend under each figure lists `original → translation` |
+| **Tables** | Ruled tables become real Markdown tables. Unruled tables are translated in place as images, so their layout survives |
+| **Academic conventions built in** | A condensed academic-translation rule set is sent with every request: faithful and complete, consistent terminology, 术语（English） on first use, 【译注】 for errors in the source, standard Chinese renderings, maths and numbers untouched, bibliography left in the original |
+| **Consistent terminology** | Your glossary plus an automatic term-extraction pass (`terms.json`, editable). Each request gets only the terms that occur in its own piece |
+| **Long documents, weak models** | The document is cut into pieces and the model is called once per piece. No growing chat history, so the context window never fills up |
+| **Robust and resumable** | Parallel requests, automatic retries, missing segments re-sent in smaller requests, and every finished passage cached: re-running only pays for what is missing |
+| **Two layouts** | A = translation only · B = original paragraph followed by its translation |
+| **PDF output** | Markdown → LaTeX (ctex) → PDF via xelatex, with a 译者说明 box, tables, figures and figure legends |
+| **Any OpenAI-compatible API, plus Claude** | Presets for common providers. Model names can always be typed by hand; **List models** fetches the current ones |
+| **No command line needed** | Double-click to start, a desktop icon, a browser UI, a bilingual first-start check and a built-in help page |
+| **Private by design** | Runs locally. API keys are never written to disk. No telemetry. Documents go only to the provider you choose |
+| **Free test mode** | The *Mock* provider exercises the whole pipeline (extraction, overlay, PDF) without any API call |
+
+---
+
+## Quick start (Windows)
+
+### Requirements
+
+| Requirement | Needed for | Notes |
+|---|---|---|
+| **Python 3.10 – 3.13** | everything | Tested with 3.13. From [python.org](https://www.python.org/downloads/). Tick **"Add python.exe to PATH"** during setup |
+| Internet on first start | installing packages | About 300 MB of Python packages, installed automatically once (see [`requirements.txt`](requirements.txt)) |
+| An **API key** | real translations | From your provider of choice. Not needed for the free *Mock* test mode |
+| **MiKTeX** (optional) | PDF output | From [miktex.org](https://miktex.org/download). In *MiKTeX Console → Settings* choose **"Always install missing packages on-the-fly"**. Without it you still get Markdown plus translated figures. TeX Live also works |
+
+### Install and start
+
+1. Download or clone this repository and unzip it anywhere, e.g. `Documents\DocTranslator`.
+   If you downloaded a zip, first right-click it → *Properties* → tick *Unblock* to avoid Windows security prompts.
+2. Double-click **`DocTranslator.bat`**.
+   - **First start:** a window shows the requirements in English and Chinese, checks Python, installs the packages and warns if MiKTeX is missing.
+   - **After that:** your browser opens the app at `http://127.0.0.1:7860`.
+3. Optional: double-click **`Create desktop shortcut.bat`** for a desktop icon. Run it again if you move the folder.
+
+The detailed bilingual guide is [`INSTALL.txt`](INSTALL.txt), also shown in the app via **📖 Help / 使用说明**.
+
+<details>
+<summary>macOS / Linux (manual start)</summary>
+
+The code is mostly cross-platform, but the launcher, shortcut and "Open output folder" button are Windows-only.
+
+```bash
+python3 -m pip install -r requirements.txt
+python3 -m pip install -r requirements-optional.txt   # optional OCR
+python3 app.py                                        # opens http://127.0.0.1:7860
+```
+
+For PDF output install TeX Live (with `ctex`) so that `xelatex` is on the PATH.
+</details>
+
+---
+
+## Using the app
+
+![workflow](https://img.shields.io/badge/1-file-blue) → ![workflow](https://img.shields.io/badge/2-provider%20%2B%20key-blue) → ![workflow](https://img.shields.io/badge/3-Translate-green)
+
+1. **File**: drop one or more files into the page, or paste a file path or a **folder path** (every supported file in it is translated). For large files a path is faster than uploading.
+2. **Provider**: pick the AI provider, paste your API key and choose or type a model name.
+   - **List models** asks the provider which models your key can use.
+   - **Test connection** sends one tiny request to check the key and model, and explains errors in plain language.
+   - A *Get a … API key* link takes you to the right page for each provider.
+3. **Translate**: progress is shown live. Results appear for download, and **Open output folder** shows them on disk.
+
+Other controls:
+
+| Control | What it does |
+|---|---|
+| **Estimate size (free)** | Extracts the document and reports characters, figures, the number of requests and approximate tokens. Nothing is sent to the provider |
+| **Translate into** | Target language (简体中文, 繁體中文, English, 日本語, Deutsch, Français, or type another) |
+| **Layout** | A = translation only · B = original + translation, paragraph by paragraph |
+| **PDF pages** | Translate a page range only, e.g. `1-10, 15` |
+| **Advanced options** | Base URL, vision model, Claude effort, source language, parallel requests, characters per request, academic rules on/off, figure/table/footnote switches, term pass, PDF on/off, glossary file, extra instructions, output folder |
+| **📖 Help / 使用说明** | Shows the bilingual guide at any time |
+| **Quit DocTranslator** | Stops the program, including a running translation. Closing the browser tab only hides the page: the program and any running translation keep going in the background, and a double-click on the icon reopens the page |
+
+Settings such as provider, model per provider and options are saved automatically. **The API key is not saved.** Paste it again after each start.
+
+---
+
+## How it works
+
+```mermaid
+flowchart TD
+    A[Input file<br/>PDF · EPUB · HTML · MD · TXT] --> B[Extract<br/>blocks: headings, paragraphs, lists,<br/>notes, tables, figures + their text labels]
+    B --> C{Scanned page?<br/>Raster figure?}
+    C -- scanned page --> C1[Vision model<br/>transcribes page to Markdown]
+    C -- raster figure --> C2[RapidOCR<br/>finds text boxes]
+    C1 --> D
+    C2 --> D
+    C -- no --> D[Mark what stays untranslated<br/>bibliography, code, footnotes by default]
+    D --> E[Term pass<br/>glossary file + model-extracted terms → terms.json]
+    E --> F[Chunk<br/>pieces of ≤ N characters,<br/>long paragraphs split at sentence ends]
+    F --> G[One independent request per piece<br/>background rules + terms in this piece<br/>+ short preceding context + the piece]
+    G --> H[Validate replies<br/>missing segments re-sent in smaller requests<br/>every result cached]
+    H --> I[Re-assemble<br/>paragraphs joined, first-use brackets de-duplicated]
+    I --> J[Figures<br/>vector: text redacted + translation typeset<br/>raster: boxes repainted]
+    J --> K[Write Markdown<br/>译者说明 + text + tables + figures + legends]
+    K --> L[LaTeX → xelatex → PDF]
+```
+
+### 1. Extraction
+
+- **PDF** ([`extract_pdf.py`](doctrans/extract_pdf.py), PyMuPDF): reads the text layer with positions and fonts.
+  - Removes running headers, footers and page numbers.
+  - Detects one or two columns and puts the text in reading order.
+  - Classifies heading levels from font sizes and finds lists, footnotes and figure/table captions.
+  - Repairs hyphenation, including soft hyphens.
+  - Joins paragraphs across column and page breaks.
+  - Figures are found from embedded images and from clusters of vector drawings, and expanded to include their nearby labels. Every text span inside a figure becomes a *label* with its exact box, size, colour, weight and rotation.
+  - Ruled tables are read cell by cell.
+  - Pages without a text layer are flagged as *scanned*.
+- **EPUB / HTML** ([`extract_html.py`](doctrans/extract_html.py)): follows the EPUB spine and maps HTML structure (headings, paragraphs, lists, quotes, tables, images, footnote containers) to the same block model.
+- **Markdown / TXT** ([`extract_md.py`](doctrans/extract_md.py)): parsed directly; local images become figures.
+
+What was extracted is saved as `<name>_source.md`, so you can check it.
+
+### 2. Scans and raster figures
+
+- **Scanned pages** are sent as images to the *vision model*, which transcribes them to Markdown before translation.
+- **Raster figures** (PNG/JPG charts, photos with text) are read with RapidOCR. If RapidOCR is not installed, the vision model lists the text for the legend instead.
+
+### 3. Terminology
+
+- Entries from your glossary file that actually occur in the document are collected.
+- A **term pass** sends one request with a sample of the document, asking for 20–80 key terms and their renderings. The result is saved as `terms.json`. Edit it and re-run to force your own renderings.
+- Each translation request then carries **only the terms that occur in that piece**, at most 40.
+
+### 4. Chunking: one request per piece
+
+The document is cut into pieces of at most **Characters per request** (default 3,000). The model is called **once per piece**, and the calls are **independent**: there is no chat history, so nothing builds up in the model's context however long the book is. Each request contains:
+
+1. The **background rules**: a condensed academic-translation convention set plus the output protocol (about 3,300 characters, identical for every request, so providers that cache prompts reuse it cheaply).
+2. The **terminology** for this piece.
+3. About **300 characters of the preceding text**, for continuity only, not translated.
+4. The **piece itself**, as numbered `<seg id="…">` segments.
+
+Paragraphs longer than the limit are split at sentence boundaries and joined again after translation. Figure and table labels are sent in their own requests together with the figure caption, so short labels are translated concisely and in context. Requests run in parallel (*Parallel requests*, default 4; 2 for GWDG).
+
+For small models (8B class) set *Characters per request* to 1,000–1,500. For large models 3,000–6,000 is fine.
+
+### 5. Validation, retries and cache
+
+- Every reply is checked for the expected segment ids.
+- Missing or truncated segments are re-sent, the request halved each time.
+- Network errors and rate limits (429) are retried with back-off.
+- Every translated segment is stored in `<output>/.cache/translations.jsonl`. A crash, a quota stop or a re-run after editing `terms.json` only pays for what is missing.
+- Changing the background rules or extra instructions changes the cache key, so the affected passages are translated again.
+- Segments that still fail are kept in the original language and counted in the 译者说明 and `report.json`.
+
+### 6. Figures back in place
+
+- **Vector figures** (most journal and report PDFs) ([`figures.py`](doctrans/figures.py)): the original glyphs are removed with a *text-only redaction*, so lines, bars and colours stay untouched. The translation is typeset into the same box with the same colour, weight and rotation, shrunk if needed. The region is then rendered to PNG.
+- **Raster figures**: each OCR box is filled with the local background colour and the translation is drawn with a CJK font.
+- **What is never sent:** numbers, years, units and tick labels.
+- **What is kept:** the untouched original as `images/*_orig.png`, plus a legend under each figure listing `original → translation`.
+
+### 7. Assembly and output
+
+- Translations are put back into the document structure.
+- For CJK targets, the 术语（English） brackets are kept only at their **first occurrence in the whole document**.
+- [`writer.py`](doctrans/writer.py) writes the Markdown with a 译者说明 at the top: model, date, scope, conventions and any source-quality warnings.
+- [`latex.py`](doctrans/latex.py) converts it to LaTeX (ctex) and compiles it twice with xelatex.
+
+---
+
+## Supported providers
+
+| Preset | Default model | Key | Notes |
+|---|---|---|---|
+| GWDG ChatAI (Academic Cloud) | `qwen3.5-397b-a17b` | [KISSKI LLM service](https://kisski.gwdg.de/en/leistungen/2-02-llm-service) | Free for many German academic users. Low rate limits, so 2 parallel requests. `<think>` reasoning is stripped |
+| DeepSeek | `deepseek-chat` | [platform.deepseek.com](https://platform.deepseek.com/api_keys) | No vision model |
+| OpenAI | `gpt-4.1` | [platform.openai.com](https://platform.openai.com/api-keys) | |
+| Anthropic (Claude) | `claude-opus-5-5` | [console.anthropic.com](https://console.anthropic.com/settings/keys) | Native SDK, prompt caching of the background rules, optional *effort* |
+| Qwen / DashScope (阿里云百炼) | `qwen-plus` | [bailian.console.aliyun.com](https://bailian.console.aliyun.com/?apiKey=1) | Vision: `qwen-vl-max` |
+| Moonshot / Kimi | `moonshot-v1-32k` | [platform.moonshot.cn](https://platform.moonshot.cn/console/api-keys) | No vision model |
+| Zhipu GLM (智谱) | `glm-4-plus` | [open.bigmodel.cn](https://open.bigmodel.cn/usercenter/apikeys) | Vision: `glm-4v-plus` |
+| Google Gemini | `gemini-2.5-flash` | [aistudio.google.com](https://aistudio.google.com/apikey) | Via the OpenAI-compatible endpoint |
+| OpenRouter | (type one) | [openrouter.ai](https://openrouter.ai/keys) | Many models behind one key |
+| Ollama (local) | `qwen2.5:14b` | none | Runs on your own machine. Use small *Characters per request* |
+| Custom (OpenAI-compatible) | (type one) | yours | Any server that speaks the OpenAI chat API (vLLM, LM Studio, institutional gateways …) |
+| Mock | — | none | No API. Returns 【译】… so you can test layout, figures and PDF for free |
+
+Model names change often. The presets are only defaults: **type any model name**, or click **List models**.
+The *vision model* is only used for scanned pages, and for raster figures when RapidOCR is not installed.
+
+---
+
+## Translation conventions
+
+With *Academic translation rules* on (default), every request carries [`doctrans/skill_prompt.md`](doctrans/skill_prompt.md), a condensed version of an academic-translation skill (about 1,800 characters):
+
+- **A. Faithful and complete**: no summarising, skipping, merging or reordering.
+- **B. Terminology**: one source term gets one rendering throughout, using the established rendering of the field, not a literal calque.
+- **C. 术语（English）** at the first occurrence for technical terms, names, institutions and laws. Titles as 《书名》（*Title*）. *CJK targets only.*
+- **D. 【译注】**: short factual flags where the source is plainly wrong or inconsistent. The text is translated as written.
+- **E. China-related vocabulary**: standard renderings (伪军, 户籍, 国有企业, 乡镇企业 …), with Chinese quotations restored where known. *CJK targets only.*
+- **F. Non-English terms in the source**: kept or transliterated consistently, glossed once.
+- **G. Unchanged**: quotations are translated; maths, symbols, numbers and numbering stay as they are.
+- **H. Bibliography**: left in the original language.
+
+Edit `skill_prompt.md` to change the rules; text between `[CJK] … [/CJK]` is only sent for Chinese/Japanese targets. Footnotes and endnotes stay in the original by default (*Translate footnotes / endnotes* switches that on).
+
+---
+
+## Output files
+
+By default every document gets its own folder `outputs/<name>_translated/`:
+
+```
+<name>_translated/
+├── <name>_译文.md        translation (layout A or B), 译者说明 at the top
+├── <name>_译文.pdf       typeset PDF (if xelatex is available)
+├── <name>_译文.tex       LaTeX source of the PDF
+├── <name>_source.md      the extracted source text – check this when something looks wrong
+├── images/               translated figures + untouched originals (*_orig.png)
+├── terms.json            document glossary from the term pass (editable)
+├── report.json           tokens used, number of requests, failures, warnings, duration
+└── .cache/               translated segments (delete to re-translate everything)
+```
+
+The download list in the app also offers a ZIP of the whole folder.
+
+---
+
+## Command line
+
+The web app is the main interface, but everything works from a terminal too:
+
+```powershell
+$env:GWDG_API_KEY = "..."                      # or DOCTRANS_API_KEY, or --api-key
+python -m doctrans paper.pdf --preset "GWDG ChatAI (Academic Cloud)"
+python -m doctrans book.epub --preset DeepSeek --layout B --chunk-chars 2000
+python -m doctrans report.pdf --pages 1-20 --target English --no-pdf
+python -m doctrans paper.pdf --estimate                                # size only, no API call
+python -m doctrans paper.pdf --preset "Mock (no API – test layout)"    # free dry run
+```
+
+Options: `--preset --provider --base-url --api-key --model --vision-model --target --source --pages --layout {A,B} --glossary --instructions --concurrency --chunk-chars --out --no-figures --no-legend --no-tables --no-term-pass --no-pdf --no-brackets --no-academic-rules --translate-notes --estimate`. See `python -m doctrans --help`.
+
+---
+
+## Configuration files
+
+| File | Purpose |
+|---|---|
+| `%USERPROFILE%\.doctrans\settings.json` | Your last provider, model per provider and options. **Never contains API keys** |
+| [`doctrans/skill_prompt.md`](doctrans/skill_prompt.md) | Background translation rules sent with every request |
+| [`doctrans/glossary.md`](doctrans/glossary.md) | Default glossary: a Markdown table `\| English \| 中文 \|`. Any `.md` table, `.csv`/`.tsv` (source,target) or `.json` (`[{"source","target"}]`) can be chosen under *Advanced options* |
+| `outputs/<name>_translated/terms.json` | Per-document term list. Edit it and re-run |
+| [`doctrans/config.py`](doctrans/config.py) | Provider presets (base URL, default models, key links) |
+
+---
+
+## Privacy and security
+
+- **Local**: the app listens only on `127.0.0.1`, your own computer. It is not reachable from the network.
+- **Your documents** are sent only to the provider you select, in the pieces described above. With *Mock* or a local Ollama model nothing leaves your machine.
+- **API keys are never written to disk.** They are held in memory while the program runs, so switching providers back and forth keeps them, and are gone after *Quit*. They are not in the settings file, the cache, `report.json`, logs or outputs. Error messages are scrubbed (`[key hidden]`), and the browser is asked not to offer saving the key. Environment variables you set yourself (e.g. `GWDG_API_KEY`) are read but never copied.
+- **No telemetry**: Gradio analytics, its update check and Hugging Face Hub telemetry are switched off. The only outside connections are the requests to your provider (and MiKTeX package downloads, if you allow those in MiKTeX).
+- Costs are charged by the provider to your own account. Use **Estimate size** first.
+
+---
+
+## Limitations
+
+- **PDF structure is inferred** from fonts and positions. Unusual layouts can come out in the wrong order or be taken for figures: three or more columns, sidebars, drop caps, covers, magazine layouts. Check `<name>_source.md`.
+- **Scanned PDFs** need a vision-capable model, and quality depends on it. There is no local OCR for full pages.
+- **Mathematics** is kept as extracted text. Complex equations are not rebuilt as LaTeX.
+- **Dense figures**: when a translation is much longer than the original label, the font is shrunk to fit. The legend under the figure always has the full text.
+- **Raster OCR**: RapidOCR reads Chinese and English best. Umlauts and accents in *raster* images may be misread (the model usually still understands them). Vector PDF figures are not affected.
+- **Tables** without full ruling are translated as images, not as editable tables.
+- **Footnotes** are detected heuristically. In some layouts they end up in the body text, or the reverse.
+- **Machine translation**: the output is a draft for a scholar to check, not a publishable translation. Weak models may ignore the bracket or 【译注】 conventions, or translate inconsistently across pieces. The term pass and glossary reduce this but do not remove it.
+- **Cross-piece context** is limited to about 300 characters of preceding text. Pronouns or references that span pieces can be translated less well than in a single long request.
+- **Rate limits**: providers such as GWDG allow few requests per minute. Long books then take time. Requests are retried automatically.
+- **Formats**: DOCX, PPTX and images as input are not supported yet; convert to PDF or HTML first. Output is Markdown/PDF, not DOCX.
+- **Platform**: the launcher, shortcut and *Open output folder* are Windows-only. On macOS/Linux start with `python3 app.py`.
+- **PDF output** needs a TeX distribution with `ctex`. CJK fonts come from the operating system (Windows: Microsoft YaHei / SimSun).
+
+---
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| "Python was not found" | Install Python 3.10–3.13 and tick *Add python.exe to PATH*, then start again |
+| Package installation failed | Check internet / VPN / proxy and double-click `DocTranslator.bat` again |
+| The page does not open | See `outputs/app_log.txt`. If port 7860 is taken by another program, close that program |
+| "The provider rejected the API key" | Copy the whole key; check the selected provider matches the key |
+| "Model name not found" | Click **List models** and pick one, or type the exact name |
+| Rate-limit / 429 errors | Lower *Parallel requests* (Advanced). Finished passages are cached, so just run again |
+| Some passages left in the original | Click **Translate** again: only failures are retried |
+| *Also make a PDF* is greyed out | MiKTeX/xelatex not found. Install it, then **Quit** and restart DocTranslator |
+| PDF build hangs or fails | MiKTeX → Settings → *Always install missing packages on-the-fly*; look at `<name>_译文.log` |
+| Text in wrong order / odd "figures" | Unusual PDF layout: check `<name>_source.md`; try a page range; or convert the PDF to HTML/EPUB first |
+| Show the first-start screen again | Delete `.first_run_done` in the program folder |
+
+---
+
+## Sharing with others
+
+- **From GitHub**: others clone or download this repository and follow [Quick start](#quick-start-windows).
+- **As a small zip**: double-click `tools\Make share package.bat`. It writes `DocTranslator_share_<date>.zip` (about 100 KB) next to the program folder, with the program, the bundled glossary and `INSTALL.txt`. Your outputs, caches and settings are left out, and the build stops if anything personal would be included.
+
+On the recipient's first start, the bilingual requirements screen guides them through the rest.
+
+---
+
+## Project structure
+
+```
+DocTranslator/
+├── DocTranslator.bat            launcher: first-start check, package install, starts the app
+├── Create desktop shortcut.bat  desktop icon (calls the .ps1)
+├── app.py                       web UI (Gradio): layout, events, quit, help
+├── INSTALL.txt                  bilingual install & usage guide (also shown in the app)
+├── requirements.txt             required Python packages
+├── requirements-optional.txt    RapidOCR (text in raster images)
+├── assets/icon.ico
+├── docs/                        bilingual texts shown by the launcher
+├── tools/make_package.py        builds the share zip
+└── doctrans/                    the translation engine (usable without the UI)
+    ├── pipeline.py      orchestration: extract → OCR/transcribe → collect → translate → write → PDF
+    ├── extract_pdf.py   PDF → blocks (columns, headings, notes, tables, figures + labels)
+    ├── extract_html.py  EPUB / HTML → blocks
+    ├── extract_md.py    Markdown / TXT → blocks
+    ├── figures.py       OCR, vector redaction + typesetting, raster repaint
+    ├── translator.py    prompts, term pass, batching, parallel requests, retries, cache, bracket de-duplication
+    ├── budget.py        chunking: piece size, sentence splitting
+    ├── skill_prompt.md  condensed academic-translation rules (sent with every request)
+    ├── glossary.md      default glossary
+    ├── llm.py           Anthropic + OpenAI-compatible + mock adapters, model listing, error messages, key redaction
+    ├── writer.py        Markdown output + 译者说明
+    ├── latex.py         Markdown → LaTeX → PDF
+    ├── config.py        settings, provider presets, settings file (no keys)
+    ├── models.py        data classes (Document, Block, Figure, Label)
+    └── cli.py           command line
+```
+
+---
+
+## Development
+
+```powershell
+python -m pip install -r requirements.txt -r requirements-optional.txt
+python app.py                                                     # UI with console output
+python -m doctrans sample.pdf --preset "Mock (no API – test layout)" --pages 1-3
+```
+
+- The **Mock** provider makes the full pipeline testable without an API key or cost: extraction, figure overlay, chunking, assembly and PDF.
+- Every run writes `<name>_source.md` (what was extracted) and `report.json` (requests, failures, warnings). These are the first places to look when tuning extraction.
+- Add a provider: one entry in `PRESETS` (and optionally `KEY_URLS`) in [`config.py`](doctrans/config.py). Any OpenAI-compatible endpoint works without code changes.
+
+See [CHANGELOG.md](CHANGELOG.md) for the version history.
+
+---
+
+## Acknowledgements
+
+Built on [PyMuPDF](https://pymupdf.readthedocs.io/) (PDF reading, redaction and rendering), [Gradio](https://www.gradio.app/) (web UI), [RapidOCR](https://github.com/RapidAI/RapidOCR) (OCR), [Beautiful Soup](https://www.crummy.com/software/BeautifulSoup/) and [lxml](https://lxml.de/) (EPUB/HTML), [Pillow](https://python-pillow.org/), the [OpenAI](https://github.com/openai/openai-python) and [Anthropic](https://github.com/anthropics/anthropic-sdk-python) Python SDKs, and [ctex](https://ctan.org/pkg/ctex) / XeLaTeX for typesetting.
+
+---
+
+## License
+
+DocTranslator's own code is released under the [MIT License](LICENSE).
+
+The packages it installs keep their own licences. In particular, **PyMuPDF is licensed under AGPL-3.0** (or a commercial licence from Artifex). Using DocTranslator as it is (installing the dependencies with pip and running it) is fine. If you **redistribute** DocTranslator bundled together with PyMuPDF, for example as a single installer or a frozen executable, or run a modified version as a network service for others, the AGPL terms of PyMuPDF apply to that combined distribution.

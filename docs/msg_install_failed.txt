@@ -1,0 +1,5 @@
+
+ Installation failed - see the messages above. Check the internet connection
+ (VPN / proxy) and double-click DocTranslator.bat again.
+ 安装失败——请查看上面的信息，检查网络（VPN / 代理）后再次双击 DocTranslator.bat。
+

@@ -1,0 +1,150 @@
+DocTranslator - Installation guide / 安装说明
+==============================================================================
+(English first, 中文在下方)
+
+DocTranslator translates PDF, EPUB, HTML and Markdown files with an AI model
+of your choice - body text, headings, tables and the text inside figures -
+and writes the result as Markdown (and PDF, if MiKTeX is installed).
+Windows 10 / 11.
+
+------------------------------------------------------------------------------
+WHAT YOU NEED
+------------------------------------------------------------------------------
+1. Python 3.10 - 3.13 (required; tested with 3.13)
+   https://www.python.org/downloads/
+   IMPORTANT: on the first setup screen tick  "Add python.exe to PATH".
+
+2. Internet connection on the first start (about 300 MB of Python packages
+   are installed automatically, once).
+
+3. An API key from an AI provider (required for real translations), e.g.
+   - GWDG / KISSKI Chat AI (free for German universities, log in with
+     Academic Cloud): https://kisski.gwdg.de/en/leistungen/2-02-llm-service
+   - DeepSeek: https://platform.deepseek.com/api_keys
+   - OpenAI, Anthropic Claude, Qwen (DashScope), Kimi, Zhipu, Gemini ...
+   Costs are charged by the provider to your own account.
+   The key is NEVER saved by DocTranslator: paste it again after each start.
+
+4. MiKTeX (optional, only for PDF output)
+   https://miktex.org/download   - install with the default options.
+   Then open "MiKTeX Console" > Settings > "Always install missing packages
+   on-the-fly". The first PDF downloads the Chinese typesetting packages
+   (about 100-200 MB, once).
+   Without MiKTeX you still get Markdown files and translated figures.
+
+------------------------------------------------------------------------------
+INSTALL AND START
+------------------------------------------------------------------------------
+1. Right-click the downloaded .zip > Properties > tick "Unblock" > OK
+   (avoids Windows security warnings), then "Extract All..." to any folder,
+   e.g. Documents\DocTranslator.
+2. Double-click  DocTranslator.bat
+   The first time, a window shows the requirements and installs the needed
+   packages (a few minutes). Afterwards your browser opens the app at
+   http://127.0.0.1:7860  - it runs only on your own computer.
+3. Optional: double-click  "Create desktop shortcut.bat"  for a desktop icon.
+   If you move the folder later, run it again.
+
+If Windows says "Windows protected your PC": click "More info" > "Run anyway".
+
+------------------------------------------------------------------------------
+USE
+------------------------------------------------------------------------------
+1. File: drop a file into the page (or paste its path / a folder path).
+2. Provider: choose your AI provider, paste the API key, choose or type a
+   model name ("List models" shows what the provider offers; "Test
+   connection" checks key and model with one tiny request).
+3. Click "Translate". Results are in the folder  outputs\<file>_translated\
+   inside the DocTranslator folder ("Open output folder" button).
+"Estimate size" shows the amount of text before you spend anything.
+Use the provider "Mock (no API - test layout)" to try everything for free.
+"Quit DocTranslator" stops the program (closing the tab leaves it running).
+
+------------------------------------------------------------------------------
+PROBLEMS
+------------------------------------------------------------------------------
+- "Python was not found": reinstall Python and tick "Add python.exe to PATH".
+- Package installation failed: check the internet connection (or VPN /
+  proxy) and run DocTranslator.bat again.
+- The page does not open: look at  outputs\app_log.txt
+- "Also make a PDF" is greyed out: MiKTeX is not installed or not found;
+  install it, then Quit and start DocTranslator again.
+- Rate-limit errors (429): lower "Parallel requests" under Advanced options.
+- Start the first-start check again: delete the file  .first_run_done
+  in the DocTranslator folder.
+
+Privacy: documents go only to the AI provider you choose. No telemetry,
+API keys are never written to disk.
+
+
+==============================================================================
+中文说明
+==============================================================================
+
+DocTranslator 调用你选择的 AI 模型翻译 PDF、EPUB、HTML 和 Markdown 文件——
+包括正文、标题、表格以及图片中的文字——输出为 Markdown（装有 MiKTeX 时另输出 PDF）。
+适用于 Windows 10 / 11。
+
+------------------------------------------------------------------------------
+需要准备
+------------------------------------------------------------------------------
+1. Python 3.10 - 3.13（必需；已在 3.13 测试）
+   https://www.python.org/downloads/
+   重要：安装程序第一页务必勾选 "Add python.exe to PATH"。
+
+2. 首次启动时需要联网（自动安装约 300 MB 的 Python 组件，只需一次）。
+
+3. 一个 AI 服务商的 API 密钥（正式翻译必需），例如：
+   - GWDG / KISSKI Chat AI（德国高校免费，用 Academic Cloud 账号登录）：
+     https://kisski.gwdg.de/en/leistungen/2-02-llm-service
+   - DeepSeek：https://platform.deepseek.com/api_keys
+   - OpenAI、Anthropic Claude、通义千问（阿里云百炼）、Kimi、智谱、Gemini 等
+   费用由服务商向你自己的账户收取。
+   DocTranslator 不会保存密钥：每次启动后需重新粘贴。
+
+4. MiKTeX（可选，仅用于生成 PDF）
+   https://miktex.org/download  ——按默认选项安装。
+   然后打开 "MiKTeX Console" > Settings > 选择 "Always install missing
+   packages on-the-fly"。第一次生成 PDF 时会自动下载中文排版组件
+   （约 100–200 MB，只需一次）。
+   不装 MiKTeX 也能用：译文以 Markdown 文件和翻译后的图片输出。
+
+------------------------------------------------------------------------------
+安装与启动
+------------------------------------------------------------------------------
+1. 右键下载的 .zip > 属性 > 勾选 "解除锁定 / Unblock" > 确定
+   （避免 Windows 安全警告），再 "全部解压缩" 到任意文件夹，
+   例如 文档\DocTranslator。
+2. 双击 DocTranslator.bat
+   第一次运行会显示系统要求并自动安装所需组件（几分钟）。
+   之后浏览器会自动打开 http://127.0.0.1:7860 ——程序只在你自己的电脑上运行。
+3. 可选：双击 "Create desktop shortcut.bat" 在桌面创建图标。
+   以后若移动了文件夹，需重新运行一次。
+
+若出现 "Windows 已保护你的电脑"：点 "更多信息" > "仍要运行"。
+
+------------------------------------------------------------------------------
+使用方法
+------------------------------------------------------------------------------
+1. 文件：把文件拖进页面（或粘贴文件路径 / 文件夹路径）。
+2. 服务商：选择 AI 服务商，粘贴 API 密钥，选择或直接输入模型名称
+   （"List models" 列出服务商提供的模型；"Test connection" 用一次极小的
+   请求检查密钥和模型是否可用）。
+3. 点击 "Translate"。结果保存在 DocTranslator 文件夹内的
+   outputs\<文件名>_translated\ （可点 "Open output folder" 打开）。
+"Estimate size" 可在花钱之前查看文字量。
+选择服务商 "Mock (no API - test layout)" 可免费试用全部流程。
+"Quit DocTranslator" 关闭程序（只关浏览器标签页，程序仍在后台运行）。
+
+------------------------------------------------------------------------------
+常见问题
+------------------------------------------------------------------------------
+- 提示找不到 Python：重新安装 Python，并勾选 "Add python.exe to PATH"。
+- 组件安装失败：检查网络（或 VPN / 代理），再次运行 DocTranslator.bat。
+- 页面打不开：查看 outputs\app_log.txt
+- "Also make a PDF" 是灰色的：未安装或未找到 MiKTeX；安装后先点 Quit，
+  再重新启动 DocTranslator。
+- 出现限流错误（429）：在 Advanced options 中调低 "Parallel requests"。
+- 想再次显示首次启动说明：删除 DocTranslator 文件夹中的 .first_run_done 文件。
+
+隐私：文档只发送给你选择的 AI 服务商。无遥测统计，API 密钥从不写入硬盘。

@@ -1,0 +1,14 @@
+
+ ---------------------------------------------------------------------------
+  Note: MiKTeX (xelatex) was not found, so no PDF will be produced.
+  Translations are still written as Markdown files with translated figures.
+  For PDF output: install MiKTeX from https://miktex.org/download , then in
+  MiKTeX Console > Settings choose "Always install missing packages", and
+  restart DocTranslator (Quit button, then start again).
+
+  提示：未找到 MiKTeX（xelatex），因此不会生成 PDF。
+  译文仍会输出为 Markdown 文件及翻译后的图片。
+  如需 PDF：从 https://miktex.org/download 安装 MiKTeX，在 MiKTeX Console >
+  Settings 中选择 "Always install missing packages"，然后重启 DocTranslator
+  （先点 Quit 按钮，再重新启动）。
+ ---------------------------------------------------------------------------
