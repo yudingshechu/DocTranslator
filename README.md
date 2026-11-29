@@ -1,12 +1,13 @@
 # DocTranslator
 
+**English** | [简体中文](README.zh-CN.md)
+
 **Translate whole documents with an LLM of your choice — body text, headings, tables *and the text inside figures* — into a clean Markdown file and a typeset PDF.**
 
 DocTranslator is a small local app for translating **PDF, EPUB, HTML and Markdown/TXT** files, built for scholarly and professional texts such as papers, book chapters and reports. It runs on your own computer as a web page in your browser. You bring an API key from any supported provider (GWDG/KISSKI, DeepSeek, OpenAI, Anthropic Claude, Qwen, Kimi, Zhipu, Gemini, OpenRouter, a local Ollama model …). The app handles extraction, chunking, prompting, figure overlay, assembly and PDF typesetting.
 
-It was written for translating academic texts into **Chinese** with an academic-translation convention set: 术语（English） on first use, 【译注】 flags and a 译者说明. Other target languages work too.
-
-> 中文简介：DocTranslator 是一个本地运行的文档翻译工具，可调用任意大语言模型 API 翻译 PDF / EPUB / HTML / Markdown，包括正文、标题、表格以及**图片中的文字**，输出 Markdown 和排版好的 PDF。双击即可使用，无需命令行。安装说明见 [`INSTALL.txt`](INSTALL.txt)（中英双语）。
+It was written for translating academic texts into **Chinese** with an academic-translation convention set: 术语（English） on first use, 【译注】 flags and a 译者说明.
+**It also translates into other languages:** choose English, 繁體中文, 日本語, Deutsch or Français in the app, or type any other language. Source documents can be in any language the model understands. The Chinese-specific conventions (bracketed terms, Chinese renderings) are applied only when the target is Chinese or Japanese.
 
 ---
 
@@ -73,7 +74,7 @@ It was written for translating academic texts into **Chinese** with an academic-
    - **After that:** your browser opens the app at `http://127.0.0.1:7860`.
 3. Optional: double-click **`Create desktop shortcut.bat`** for a desktop icon. Run it again if you move the folder.
 
-The detailed bilingual guide is [`INSTALL.txt`](INSTALL.txt), also shown in the app via **📖 Help / 使用说明**.
+The detailed bilingual guide is [`INSTALL.txt`](INSTALL.txt). A short version, in English and Chinese, is always available in the app under **📖 Help / 使用说明**.
 
 <details>
 <summary>macOS / Linux (manual start)</summary>
@@ -120,23 +121,32 @@ Settings such as provider, model per provider and options are saved automaticall
 
 ## How it works
 
-```mermaid
-flowchart TD
-    A[Input file<br/>PDF · EPUB · HTML · MD · TXT] --> B[Extract<br/>blocks: headings, paragraphs, lists,<br/>notes, tables, figures + their text labels]
-    B --> C{Scanned page?<br/>Raster figure?}
-    C -- scanned page --> C1[Vision model<br/>transcribes page to Markdown]
-    C -- raster figure --> C2[RapidOCR<br/>finds text boxes]
-    C1 --> D
-    C2 --> D
-    C -- no --> D[Mark what stays untranslated<br/>bibliography, code, footnotes by default]
-    D --> E[Term pass<br/>glossary file + model-extracted terms → terms.json]
-    E --> F[Chunk<br/>pieces of ≤ N characters,<br/>long paragraphs split at sentence ends]
-    F --> G[One independent request per piece<br/>background rules + terms in this piece<br/>+ short preceding context + the piece]
-    G --> H[Validate replies<br/>missing segments re-sent in smaller requests<br/>every result cached]
-    H --> I[Re-assemble<br/>paragraphs joined, first-use brackets de-duplicated]
-    I --> J[Figures<br/>vector: text redacted + translation typeset<br/>raster: boxes repainted]
-    J --> K[Write Markdown<br/>译者说明 + text + tables + figures + legends]
-    K --> L[LaTeX → xelatex → PDF]
+```text
+ Input file (PDF / EPUB / HTML / Markdown / TXT)
+   │
+   ▼
+ 1. Extract ─────────── headings, paragraphs, lists, notes, tables,
+   │                     figures + every text label inside them
+   ▼
+ 2. Scans & images ──── scanned page → vision model transcribes it
+   │                     raster figure → RapidOCR finds the text
+   ▼
+ 3. Terminology ─────── your glossary + model-extracted terms → terms.json
+   │
+   ▼
+ 4. Chunk ───────────── pieces of ≤ N characters (default 3,000),
+   │                     long paragraphs split at sentence ends
+   ▼
+ 5. Translate ───────── one independent request per piece:
+   │                     rules + terms in this piece + short context + piece
+   ▼
+ 6. Check & retry ───── missing segments re-sent; every result cached
+   │
+   ▼
+ 7. Re-assemble ─────── paragraphs joined, figures re-drawn with translated text
+   │
+   ▼
+ Markdown (+ 译者说明, tables, figures, legends)  →  LaTeX  →  PDF
 ```
 
 ### 1. Extraction
@@ -354,11 +364,11 @@ DocTranslator/
 ├── DocTranslator.bat            launcher: first-start check, package install, starts the app
 ├── Create desktop shortcut.bat  desktop icon (calls the .ps1)
 ├── app.py                       web UI (Gradio): layout, events, quit, help
-├── INSTALL.txt                  bilingual install & usage guide (also shown in the app)
+├── INSTALL.txt                  bilingual install & usage guide (short version in the app's Help panel)
 ├── requirements.txt             required Python packages
 ├── requirements-optional.txt    RapidOCR (text in raster images)
 ├── assets/icon.ico
-├── docs/                        bilingual texts shown by the launcher
+├── docs/                        bilingual texts for the launcher and the in-app Help panel
 ├── tools/make_package.py        builds the share zip
 └── doctrans/                    the translation engine (usable without the UI)
     ├── pipeline.py      orchestration: extract → OCR/transcribe → collect → translate → write → PDF

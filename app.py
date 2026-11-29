@@ -300,28 +300,39 @@ QUIT_JS = """() => { setTimeout(() => { document.documentElement.innerHTML =
   'To start again, double-click the DocTranslator icon on your desktop.</p></div></body>'; }, 400); }"""
 
 
-def _help_md() -> str:
-    """INSTALL.txt (bilingual guide) shown by the Help button, kept as plain monospaced text."""
-    p = HERE / "INSTALL.txt"
-    text = p.read_text(encoding="utf-8") if p.exists() else "INSTALL.txt not found."
-    return "```text\n" + text.replace("```", "'''") + "\n```"
+def _help(name: str) -> str:
+    """Help page shown by the Help button (docs/help_en.md, docs/help_zh.md)."""
+    p = HERE / "docs" / name
+    return p.read_text(encoding="utf-8") if p.exists() else "See INSTALL.txt in the program folder."
 
 
-HELP_MD = _help_md()
+HELP_EN, HELP_ZH = _help("help_en.md"), _help("help_zh.md")
+HELP_LABEL, HELP_HIDE = "📖 Help / 使用说明", "✕ Hide help / 收起"
 
 
 # ----------------------------------------------------------------- layout
-CSS = ".step h3 {margin-bottom: 0} footer {display: none !important}"
+CSS = """
+.step h3 {margin-bottom: 0}
+footer {display: none !important}
+.header-row {align-items: center}
+.help-btn {align-self: center; flex-grow: 0 !important}
+.help-panel .tabitem, .help-panel .prose {padding: 4px 12px}
+.help-panel table {font-size: 0.92em}
+"""
 
 with gr.Blocks(title="DocTranslator", analytics_enabled=False) as demo:
-    with gr.Row(equal_height=True):
+    with gr.Row(elem_classes="header-row"):
         gr.Markdown("# DocTranslator\nTranslate PDF · EPUB · HTML · Markdown — body text, tables and the text "
                     "inside figures.  **1** choose a file → **2** choose a provider and paste your key → "
                     "**3** click Translate.")
-        help_btn = gr.Button("📖 Help / 使用说明", size="sm", scale=0, min_width=170)
-    with gr.Column(visible=False) as help_box:
-        gr.Markdown(HELP_MD)
-        help_close = gr.Button("Close help / 关闭说明", size="sm")
+        help_btn = gr.Button(HELP_LABEL, variant="secondary", scale=0, min_width=230, elem_classes="help-btn")
+    with gr.Group(visible=False, elem_classes="help-panel") as help_box:
+        with gr.Tabs():
+            with gr.Tab("English"):
+                gr.Markdown(HELP_EN)
+            with gr.Tab("中文"):
+                gr.Markdown(HELP_ZH)
+        help_close = gr.Button("Close help / 关闭说明", variant="secondary")
     help_open = gr.State(False)
     last_dir = gr.State("")
     prev_preset = gr.State(S0.preset)
@@ -425,8 +436,10 @@ with gr.Blocks(title="DocTranslator", analytics_enabled=False) as demo:
     go_btn.click(do_translate, [uploads, local_path] + comps, [log_box, files_out, last_dir, preview])
     open_btn.click(do_open_folder, last_dir, est_out)
     quit_btn.click(do_quit, None, None, js=QUIT_JS)
-    help_btn.click(lambda o: (gr.update(visible=not o), not o), help_open, [help_box, help_open])
-    help_close.click(lambda: (gr.update(visible=False), False), None, [help_box, help_open])
+    help_btn.click(lambda o: (gr.update(visible=not o), not o, gr.update(value=HELP_LABEL if o else HELP_HIDE)),
+                   help_open, [help_box, help_open, help_btn])
+    help_close.click(lambda: (gr.update(visible=False), False, gr.update(value=HELP_LABEL)),
+                     None, [help_box, help_open, help_btn])
     # Ask the browser not to offer saving / autofilling the key in its password manager.
     demo.load(None, None, None, js="() => { document.querySelectorAll('input[type=password]').forEach("
                                    "i => { i.setAttribute('autocomplete', 'new-password'); "
