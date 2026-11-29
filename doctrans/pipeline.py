@@ -17,8 +17,12 @@ from .writer import write_outputs
 
 SUPPORTED = {".pdf": "pdf", ".epub": "epub", ".md": "md", ".markdown": "md", ".txt": "md",
              ".html": "html", ".htm": "html", ".xhtml": "html"}
-REF_HEAD = re.compile(r"^\W*(references|bibliography|literatur|literaturverzeichnis|referenzen|"
-                      r"works cited|bibliographie|参考文献|引用文献)\W*$", re.I)
+REF_HEAD = re.compile(
+    r"^\W*(references|reference list|list of references|bibliography|select(ed)? bibliography|"
+    r"works cited|literature( cited)?|sources|sources and literature|further reading|"
+    r"literatur|literaturverzeichnis|literaturhinweise|quellen|quellenverzeichnis|quellen und literatur|"
+    r"referenzen|bibliographie|références|références bibliographiques|bibliografía|bibliografia|"
+    r"参考文献|引用文献|参考書目|参考书目|参考资料|参考資料|引用・参考文献|文献|文獻|主要参考文献)\W*$", re.I)
 
 
 def output_dir_for(input_path: str, settings) -> Path:
@@ -68,16 +72,31 @@ def estimate(input_path: str, settings, log=print) -> dict:
             "warnings": D.warnings, "requests": reqs, "plan": plan.describe()}
 
 
+def _is_ref_head(text: str) -> bool:
+    return bool(REF_HEAD.match(re.sub(r"[*#\d.\s]+", " ", text).strip()))
+
+
 def _mark_untranslated(D: Document, s) -> None:
+    keep_refs = getattr(s, "keep_references", True)
     in_refs, ref_level = False, 0
     for b in D.blocks:
         if b.kind == "heading":
-            if REF_HEAD.match(re.sub(r"[*#\d.\s]+", " ", b.text).strip()):
+            if _is_ref_head(b.text):
                 in_refs, ref_level = True, b.level
                 continue
             if in_refs and b.level <= ref_level:
                 in_refs = False
-        if in_refs and b.kind in ("para", "list", "note"):
+        elif b.kind == "para" and len(b.text) < 40 and _is_ref_head(b.text):
+            in_refs, ref_level = True, 99         # "References" set as plain bold text
+            continue
+        # Slide decks: a slide titled "References" keeps its entries in the original.
+        if keep_refs and b.kind == "figure" and b.figure and b.figure.slide and b.figure.title_idx:
+            f = b.figure
+            if _is_ref_head(" ".join(f.labels[i].text for i in f.title_idx)):
+                for i, lab in enumerate(f.labels):
+                    if i not in f.title_idx:
+                        lab.translate = False
+        if in_refs and keep_refs and b.kind in ("para", "list", "note"):
             b.translate = False
         if b.kind == "note" and not s.translate_notes:
             b.translate = False
@@ -99,9 +118,9 @@ def _collect(D: Document, s) -> list[Seg]:
 
     short: dict[tuple[str, str], Seg] = {}
 
-    def add_short(text, kind, group, ctx, setter):
+    def add_short(text, kind, group, ctx, setter, key=None):
         nonlocal n
-        key = (group, text)
+        key = key or (group, text)
         if key in short:
             short[key].setters.append(setter)
             return
@@ -132,12 +151,17 @@ def _collect(D: Document, s) -> list[Seg]:
             f = b.figure
             if f.caption:
                 body(f.caption)
-            if s.translate_figures:
+            if s.translate_figures or f.slide:
                 ctx = f.caption.text if f.caption else ""
+                if f.slide and f.title_idx:
+                    ctx = " ".join(f.labels[i].text for i in f.title_idx)
                 for lab in f.labels:
                     if lab.translate:
+                        # Slides repeat headers, footers and category names on many pages:
+                        # translate each distinct text once.
                         add_short(lab.text, "label", f.name, ctx,
-                                  lambda z, lab=lab: setattr(lab, "zh", z))
+                                  lambda z, lab=lab: setattr(lab, "zh", z),
+                                  key=("slide", lab.text) if f.slide else None)
     return segs
 
 
@@ -231,6 +255,13 @@ def run(input_path: str, settings, log: Callable = print,
     doc_text = "\n".join(x.text for x in segs if x.kind == "body")
     tr.build_terms(doc_text, out_dir)
     tr.run(segs)
+
+    # Slide decks: the document title is the first slide's title.
+    first_slide = next((b.figure for b in D.blocks if b.kind == "figure" and b.figure and b.figure.slide
+                        and b.figure.title_idx), None)
+    if first_slide and " ".join(first_slide.labels[i].text for i in first_slide.title_idx) == D.title:
+        zh = " ".join((first_slide.labels[i].zh or first_slide.labels[i].text) for i in first_slide.title_idx)
+        D.title_zh = zh  # type: ignore[attr-defined]
 
     # Title translation (first heading usually equals the title).
     first_h = next((b for b in D.blocks if b.kind == "heading" and b.zh), None)

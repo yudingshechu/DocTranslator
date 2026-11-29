@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0 – 2026-11-30
+
+**Slide decks and presentation-style PDFs**
+- New *PDF layout* option (UI: Advanced options; CLI: `--pdf-mode auto|document|slides`). *Auto* (default) treats PDFs whose pages are mostly landscape as slides; portrait documents behave as before.
+- Slide mode: every page is kept as a picture with the translation typeset into it, followed by the slide title (as a heading) and its bullet points, sentences and notes as normal text. Repeated headers/footers/category names are translated once. Slides are rendered at 150 dpi to keep the PDF small.
+- Figure text: wrapped lines of one sentence are joined before translation (only clear wraps; stacked categories, legend entries and table cells stay separate); untranslated numbers inside a re-typeset box are put back; multi-line labels keep their box width.
+
+**Translation robustness**
+- Implausibly long or short translations (context leaked into a segment, neighbouring segments merged, content dropped) are re-sent on their own.
+- Clearer prompts: the context snippet is fenced as "do not translate"; figure labels must not exchange words.
+
+**Reference lists**
+- New option *Keep reference list / bibliography in the original* (on by default; CLI: `--translate-references` to switch off). Recognises more headings (References, Reference list, Works cited, Literaturverzeichnis, Quellen, Références, Bibliografía, 参考文献, 引用文献, 参考資料 …), headings set as plain bold text, and slides titled like that.
+
+**PDF output**
+- Glyphs missing from the default Chinese fonts (・ ◼ ❖ ➢) are mapped to available ones.
+
+
 ## 0.1.0 – 2026-11-29
 
 First public version.

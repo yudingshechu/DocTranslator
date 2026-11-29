@@ -259,37 +259,209 @@ def _is_prose(lines: list[Line], body: float) -> bool:
 
 
 def _labels_from_block(lines: list[Line]) -> list[Label]:
-    """Split a figure text block into overlay labels."""
-    out: list[Label] = []
+    """One overlay label per text line; the block's common alignment is kept for each line.
+
+    Lines that are wrapped parts of one sentence are joined afterwards by
+    _merge_wrapped_labels – stacked items (axis categories, legend entries) stay separate so
+    each translation stays next to its bar, row or marker.
+    """
+    align = "left"
     if len(lines) > 1 and all(l.dir == (1, 0) for l in lines):
-        sizes = {round(l.size) for l in lines}
-        stacked = all(
-            -0.3 * a.size <= b.rect.y0 - a.rect.y1 < a.size * 0.9          # next line below
-            and min(a.rect.x1, b.rect.x1) - max(a.rect.x0, b.rect.x0) > 0  # overlapping columns
-            for a, b in zip(lines, lines[1:]))
-        if len(sizes) == 1 and stacked:
-            r = pymupdf.Rect(lines[0].rect)
-            for l in lines[1:]:
-                r |= l.rect
-            cx = [(l.rect.x0 + l.rect.x1) / 2 for l in lines]
-            align = "left"
-            if max(cx) - min(cx) < 3 and max(l.rect.x0 for l in lines) - min(l.rect.x0 for l in lines) > 3:
-                align = "center"
-            elif max(l.rect.x1 for l in lines) - min(l.rect.x1 for l in lines) < 2 and \
-                    max(l.rect.x0 for l in lines) - min(l.rect.x0 for l in lines) > 3:
-                align = "right"
-            text = _styled_text(lines, True).replace("**", "")
-            out.append(Label(text=text, bbox=tuple(r), size=lines[0].size, color=lines[0].color,
-                             bold=all(l.bold for l in lines), align=align,
-                             rotate=_rotation(lines[0].dir),
-                             translate=label_needs_translation(text)))
-            return out
+        x0s = [l.rect.x0 for l in lines]
+        x1s = [l.rect.x1 for l in lines]
+        cx = [(l.rect.x0 + l.rect.x1) / 2 for l in lines]
+        if max(cx) - min(cx) < 3 and max(x0s) - min(x0s) > 3:
+            align = "center"
+        elif max(x1s) - min(x1s) < 2 and max(x0s) - min(x0s) > 3:
+            align = "right"
+    out: list[Label] = []
+    # A small stacked block (2–3 lines) is usually one phrase wrapped in a narrow box
+    # ("Anzahl / Unternehmen", "Beschäftigte / (in Tausend)") – keep it as one label, unless
+    # every line is a complete item of its own ("パキスタン(30)", "Total 45 %").
+    if 2 <= len(lines) <= 3 and all(l.dir == (1, 0) for l in lines) \
+            and len({round(l.size) for l in lines}) == 1 \
+            and all(-0.3 * a.size <= b.rect.y0 - a.rect.y1 < a.size * 0.9
+                    and min(a.rect.x1, b.rect.x1) - max(a.rect.x0, b.rect.x0) > 0
+                    for a, b in zip(lines, lines[1:])) \
+            and not all(_COMPLETE_ITEM.search(l.text.strip()) for l in lines) \
+            and not any(_LABEL_BULLET.match(l.text) for l in lines[1:]):
+        r = pymupdf.Rect(lines[0].rect)
+        for l in lines[1:]:
+            r |= l.rect
+        text = _styled_text(lines, True).replace("**", "")
+        return [Label(text=text, bbox=tuple(r), size=lines[0].size, color=lines[0].color,
+                      bold=all(l.bold for l in lines), align=align, rotate=_rotation(lines[0].dir),
+                      translate=label_needs_translation(text))]
     for ln in lines:
         text = ln.text.strip()
         out.append(Label(text=text, bbox=tuple(ln.rect), size=ln.size, color=ln.color,
-                         bold=ln.bold, rotate=_rotation(ln.dir),
+                         bold=ln.bold, align=align, rotate=_rotation(ln.dir),
                          translate=label_needs_translation(text)))
     return out
+
+
+# A line that is a finished item on its own: ends with a count/number/percentage or a colon.
+_COMPLETE_ITEM = re.compile(r"(\(\s*[\d.,]+\s*\)|（\s*[\d.,]+\s*）|\d[\d.,]*\s*[%％]?|[:：])$")
+
+
+# Starts of a new item: bullets, "1．", "(2)", "a)", circled and Roman numerals.
+_LABEL_BULLET = re.compile(r"^\s*([•▪●◦‣■□➢►◼◆◇❖※・]|\(?\d{1,2}[)．、]|\d{1,2}\.(?!\d)|\(\w\)|[①-⑳]|"
+                           r"[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫ]|[（(]注)")
+_CJK_END = re.compile(r"[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]$")
+_CJK_START = re.compile(r"^[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]")
+
+
+def _join_wrapped(a: str, b: str) -> str:
+    a, b = a.rstrip(), b.lstrip()
+    if _CJK_END.search(a) or _CJK_START.match(b):
+        return a + b
+    if a.endswith("-") and len(a) > 1 and a[-2].isalpha():
+        if b.split(" ", 1)[0] in KEEP_HYPHEN_NEXT:      # "Finanz- und Versicherung…"
+            return a + " " + b
+        if b[:1].islower():
+            return a[:-1] + b
+        return a + b                                   # "Nord-" + "Ostsee" → "Nord-Ostsee"
+    return a + " " + b
+
+
+def _merge_wrapped_labels(labels: list[Label]) -> list[Label]:
+    """Join figure/slide labels that are wrapped lines of one sentence or paragraph.
+
+    Translating each line separately cuts sentences in half (and weaker models then shift
+    text between neighbouring labels). Only clear wraps are joined: same style, next line
+    directly below and aligned like the line above, the line above reaching the right edge
+    of its text column (so the text really ran out of room) and not ending a sentence, the
+    line below not starting a new item. Lists, table cells, axis categories and legend
+    entries have ragged right edges or start new items, so they stay separate.
+    """
+    labs = sorted(labels, key=lambda l: (l.bbox[1], l.bbox[0]))
+    # right edge of the text column each line belongs to (same size, same left edge, nearby)
+    col_right = []
+    for l in labs:
+        s = l.size
+        edge = max((o.bbox[2] for o in labs
+                    if o.rotate == 0 and abs(o.size - s) <= 0.35 and abs(o.bbox[0] - l.bbox[0]) <= 2.5 * s
+                    and abs(o.bbox[1] - l.bbox[1]) <= 12 * s), default=l.bbox[2])
+        col_right.append(edge)
+    out: list[Label] = []
+    last_x1: dict[int, float] = {}      # id(merged label) -> right edge of its last line
+    last_edge: dict[int, float] = {}
+    for lab, edge in zip(labs, col_right):
+        joined = False
+        if lab.rotate == 0 and not _LABEL_BULLET.match(lab.text):
+            for prev in reversed(out):            # all candidates: dense slides interleave many labels
+                if prev.rotate != 0 or abs(prev.size - lab.size) > 0.35 or prev.color != lab.color:
+                    continue
+                sz = prev.size
+                gap = lab.bbox[1] - prev.bbox[3]
+                if not (-0.3 * sz <= gap <= 0.8 * sz):
+                    continue
+                px1 = last_x1.get(id(prev), prev.bbox[2])
+                if prev.align == "right" or lab.align == "right":
+                    continue                           # right-aligned stacks are axis categories
+                if prev.align == "center" and lab.align == "center":
+                    pcx = (prev.bbox[0] + prev.bbox[2]) / 2
+                    if abs(pcx - (lab.bbox[0] + lab.bbox[2]) / 2) > 3:
+                        continue
+                else:
+                    if not (prev.bbox[0] - 0.6 * sz <= lab.bbox[0] <= prev.bbox[0] + 2.2 * sz):
+                        continue
+                    # Left edges differ: only a hanging indent after a bullet/number is a wrap.
+                    # (Right-aligned stacks such as "ASEAN(1,368)" / "ベトナム(409)" share the
+                    # right edge but not the left one.)
+                    if abs(lab.bbox[0] - prev.bbox[0]) > 1.5 and not _LABEL_BULLET.match(prev.text):
+                        continue
+                    # a wrapped line is a real line of text, not a short category name
+                    upper = pymupdf.Rect(prev.bbox).width if id(prev) not in last_x1 else 99 * sz
+                    if upper < 12 * sz and len(prev.text) < 18:
+                        continue
+                    right = max(edge, last_edge.get(id(prev), edge))
+                    if right - px1 > 2.5 * sz:          # line above did not run out of room
+                        continue
+                    if lab.bbox[2] > px1 + 2 * sz:      # line below much longer: not a wrap
+                        continue
+                if len(prev.text) < 12 or prev.text.rstrip().endswith(TERMINAL + (":", "：")):
+                    continue
+                if not _CJK_END.search(prev.text.rstrip()) and not _CJK_START.match(lab.text):
+                    # Latin script: legend entries are short noun phrases; running text has
+                    # several words, or visibly continues (comma/hyphen, lowercase next line).
+                    upper_line = prev.text.rstrip()
+                    if not (len(upper_line.split()) >= 4 or upper_line.endswith((",", "-", "–", "(", "/"))
+                            or lab.text.lstrip()[:1].islower()):
+                        continue
+                prev.text = _join_wrapped(prev.text, lab.text)
+                prev.bbox = tuple(pymupdf.Rect(prev.bbox) | pymupdf.Rect(lab.bbox))
+                prev.bold = prev.bold and lab.bold
+                prev.translate = label_needs_translation(prev.text)
+                last_x1[id(prev)] = lab.bbox[2]
+                last_edge[id(prev)] = max(edge, last_edge.get(id(prev), edge))
+                joined = True
+                break
+        if not joined:
+            out.append(lab)
+            last_edge[id(lab)] = edge
+    return out
+
+
+def _is_slide_deck(doc, pages, mode: str) -> bool:
+    if mode == "slides":
+        return True
+    if mode == "document" or not pages:
+        return False
+    land = sum(1 for p in pages if doc[p].rect.width >= 1.2 * doc[p].rect.height)
+    return len(pages) >= 2 and land >= 0.6 * len(pages)
+
+
+def _slide_figure(page, pno: int, tblocks, hf: set[str], settings, img_dir: Path) -> Figure:
+    """Slide mode: the whole page is one figure; all its text becomes overlay labels."""
+    W, H = page.rect.width, page.rect.height
+    labels: list[Label] = []
+    footer: set[int] = set()
+    for r, ls in tblocks:
+        labels.extend(_labels_from_block(ls))
+    labels = _merge_wrapped_labels(labels)
+    for i, l in enumerate(labels):
+        y0, y1 = l.bbox[1], l.bbox[3]
+        if (y1 < H * 0.09 or y0 > H * 0.91) and _hf_key(l.text) in hf:
+            footer.add(i)
+    name = f"p{pno + 1:03d}_slide"
+    orig = img_dir / f"{name}_orig.png"
+    page.get_pixmap(dpi=min(settings.figure_dpi, 150)).save(str(orig))   # whole page: 150 dpi is sharp
+    fig = Figure(kind="vector", name=name, page=pno, rect=tuple(page.rect), image_path=str(orig),
+                 labels=labels, orig_path=f"images/{orig.name}", slide=True)
+    # Title: the largest translatable text in the upper part of the slide.
+    ok = [i for i, l in enumerate(labels) if l.translate and i not in footer and len(l.text.strip()) >= 2]
+    cand = [i for i in ok if labels[i].bbox[1] < H * 0.32]
+    sizes = sorted(l.size for l in labels) or [10]
+    if not cand and ok:                       # cover slide: big title lower on the page
+        big = max(ok, key=lambda i: labels[i].size)
+        if labels[big].size >= 1.4 * sizes[len(sizes) // 2]:
+            cand = [big]
+    if cand:
+        top = max(labels[i].size for i in cand)
+        big = sorted((i for i in cand if labels[i].size >= top * 0.8),
+                     key=lambda i: (labels[i].bbox[1], labels[i].bbox[0]))
+        # the title is the first such line plus lines directly below it (2-line titles), not
+        # every large text on the slide (tables of contents, section lists)
+        chosen = [big[0]]
+        for i in big[1:]:
+            last = labels[chosen[-1]]
+            if labels[i].bbox[1] - last.bbox[3] <= 0.8 * top and len(chosen) < 3:
+                chosen.append(i)
+        fig.title_idx = chosen
+    # Readable text under the slide image: sentences and paragraphs, not chart/table cells.
+    def sentence_like(t: str) -> bool:
+        t = t.strip()
+        n = len(re.sub(r"\s", "", t))
+        return n >= 20 and (n >= 40 or t.endswith(TERMINAL) or bool(_LABEL_BULLET.match(t))
+                            or t.startswith(("（注", "(注", "注", "Note", "Source", "出所", "出典")))
+
+    txt = [i for i, l in enumerate(labels)
+           if l.translate and i not in footer and i not in fig.title_idx
+           and sentence_like(l.text) and l.size >= 7]
+    tmp = [Block(kind="para", text=str(i), bbox=labels[i].bbox) for i in txt]
+    fig.text_idx = [int(b.text) for b in _reading_order(tmp, W)]
+    return fig
 
 
 def _split_wide_lines(page_dict) -> None:
@@ -376,6 +548,10 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
     img_dir = out_dir / "images"
     img_dir.mkdir(parents=True, exist_ok=True)
     log(f"PDF: {doc.page_count} pages, {len(pages)} selected, body font ≈ {body}pt")
+    slides = _is_slide_deck(doc, pages, getattr(settings, "pdf_mode", "auto"))
+    if slides:
+        log("Slide layout: each page is kept as a translated slide image, followed by its "
+            "title and main text")
 
     items: list[Block] = []
     heading_sizes = Counter()
@@ -391,9 +567,10 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
             if b["type"] != 0:
                 continue
             lines = _block_lines(b)
-            # drop running header/footer lines
-            lines = [l for l in lines
-                     if not ((l.rect.y1 < H * 0.09 or l.rect.y0 > H * 0.91) and _hf_key(l.text) in hf)]
+            # drop running header/footer lines (slides keep them: they are part of the picture)
+            if not slides:
+                lines = [l for l in lines
+                         if not ((l.rect.y1 < H * 0.09 or l.rect.y0 > H * 0.91) and _hf_key(l.text) in hf)]
             if lines:
                 r = pymupdf.Rect(lines[0].rect)
                 for l in lines[1:]:
@@ -411,6 +588,12 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
             items.append(Block(kind="scanned", page=pno, image_path=str(pth),
                                bbox=(0, 0, W, H)))
             D.warnings.append(f"Page {pno + 1}: no text layer (scanned) – needs vision model.")
+            continue
+
+        if slides:
+            fig = _slide_figure(page, pno, tblocks, hf, settings, img_dir)
+            items.append(Block(kind="figure", figure=fig, page=pno, bbox=tuple(page.rect),
+                               translate=any(l.translate for l in fig.labels)))
             continue
 
         # ---- tables with full ruling → Markdown
@@ -550,6 +733,7 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
                         continue
                     used.add(i)
                     labels.extend(_labels_from_block(ls))
+            labels = _merge_wrapped_labels(labels)
             has_text = any(l.translate for l in labels)
             fig = Figure(kind="vector" if labels else "raster", name=name, page=pno,
                          rect=tuple(clip), image_path=str(orig), labels=labels,
@@ -607,13 +791,17 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
             b.level = min(len(big) + 1, 4)
 
     D.blocks = _stitch(items)
+    if slides and D.title == Path(path).stem:
+        first = next((b.figure for b in D.blocks if b.kind == "figure" and b.figure and b.figure.title_idx), None)
+        if first:
+            D.title = " ".join(first.labels[i].text for i in first.title_idx)
     if D.title == Path(path).stem:
         h1 = next((b for b in D.blocks if b.kind == "heading"), None)
         if h1:
             D.title = re.sub(r"\*", "", h1.text)
     nfig = sum(1 for b in D.blocks if b.kind == "figure")
     ntab = sum(1 for b in D.blocks if b.kind == "table")
-    log(f"Extracted {len(D.blocks)} blocks, {nfig} figures, {ntab} tables")
+    log(f"Extracted {len(D.blocks)} blocks, " + (f"{nfig} slides" if slides else f"{nfig} figures, {ntab} tables"))
     return D
 
 

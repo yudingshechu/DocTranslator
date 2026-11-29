@@ -86,9 +86,11 @@ class Settings:
     figure_legend: bool = True        # list original → translation under each figure
     translate_tables: bool = True
     translate_notes: bool = False     # footnotes/endnotes (CLAUDE.md: keep untranslated)
+    keep_references: bool = True      # reference list / bibliography stays in the original
     term_pass: bool = True            # extract a document glossary before translating
     ocr_scanned: bool = True          # scanned pages → vision model transcription
     build_pdf: bool = True            # Markdown → LaTeX → PDF via xelatex
+    pdf_mode: str = "auto"            # auto | document | slides (landscape decks → slides)
 
     pages: str = ""                   # e.g. "1-10,15" (PDF only); blank = all
     glossary_path: str = str(_DEFAULT_GLOSSARY) if _DEFAULT_GLOSSARY.exists() else ""

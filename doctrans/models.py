@@ -35,6 +35,10 @@ class Figure:
     out_path: Optional[str] = None     # translated image (relative to output dir)
     orig_path: Optional[str] = None    # original image (relative to output dir)
     note: str = ""                     # warnings shown under the figure
+    # Slide mode: the whole page is one figure; its title and main text are also written as text.
+    slide: bool = False
+    title_idx: list[int] = field(default_factory=list)   # labels forming the slide title
+    text_idx: list[int] = field(default_factory=list)    # labels listed as readable text
 
 
 @dataclass

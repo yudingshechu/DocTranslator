@@ -40,6 +40,7 @@ DocTranslator 是一个在本机运行的小型应用，用于翻译 **PDF、EPU
 | **输入格式** | PDF（含文字层）、扫描版 PDF 页面（通过视觉模型）、EPUB、HTML/XHTML、Markdown、TXT |
 | **全部内容都翻译** | 正文、标题、列表、引文、表格单元格、图表标题，以及**图片中的文字**（坐标轴标题、图例、标注） |
 | **图仍然是图** | PDF 中的矢量图：删除原文字，在相同位置以相同字号、颜色和角度排入译文。位图：OCR 识别文字后重绘。每张图下附“原文 → 译文”对照 |
+| **幻灯片** | 自动识别演示文稿式 PDF（横版页面、满是图表和文本框）：每页保留为图片，译文直接排入页面，图片下方再列出该页标题和主要文字，便于阅读和检索 |
 | **表格** | 有框线的表格转为真正的 Markdown 表格；无完整框线的表格作为图片原位翻译，保留版式 |
 | **内置学术规范** | 每次请求都附带精简版学术翻译规则：忠实完整、术语统一、术语（English）首次括注、【译注】标注原文错误、中文标准译名、数学与数字不改动、参考文献保留原文 |
 | **术语一致** | 使用你的术语表，并自动做一次术语提取（生成可编辑的 `terms.json`）。每次请求只附带该段文字中出现的术语 |
@@ -111,7 +112,8 @@ python3 app.py                                        # 打开 http://127.0.0.1:
 | **Translate into** | 目标语言（简体中文、繁體中文、English、日本語、Deutsch、Français，或输入其他语言） |
 | **Layout** | A = 仅译文 · B = 原文 + 译文，逐段对照 |
 | **PDF pages** | 只翻译指定页码，例如 `1-10, 15` |
-| **Advanced options** | Base URL、视觉模型、Claude effort、源语言、并行请求数、每次请求字符数、学术规则开关、图片/表格/脚注开关、术语提取、PDF 开关、术语表文件、额外翻译要求、输出文件夹 |
+| **PDF layout**（高级选项） | *Auto*（默认）：横版演示文稿按幻灯片处理，其他按文档处理。*Document*：重排正文，图表原位翻译。*Slides*：每页保留为译后图片并附文字 |
+| **Advanced options** | PDF 版式、Base URL、视觉模型、Claude effort、源语言、并行请求数、每次请求字符数、学术规则开关、图片/表格/脚注开关、参考文献开关、术语提取、PDF 开关、术语表文件、额外翻译要求、输出文件夹 |
 | **📖 Help / 使用说明** | 随时查看中英文说明 |
 | **Quit DocTranslator** | 关闭程序，包括正在进行的翻译。只关闭浏览器标签页时，程序和正在进行的翻译仍在后台运行；再次双击图标即可重新打开页面 |
 
@@ -160,6 +162,10 @@ python3 app.py                                        # 打开 http://127.0.0.1:
   - 根据嵌入图片和矢量图形聚类找出图片，并把附近的标注一并纳入。图中的每段文字都成为一个*标签*，记录精确位置、字号、颜色、粗细和旋转角度。
   - 有框线的表格逐格读取。
   - 没有文字层的页面标记为*扫描页*。
+- **幻灯片**（PDF layout 为 *Auto* 且多数页面为横版，或选择 *Slides*）：重排会破坏幻灯片，因此每页作为一张图片处理。
+  - 页面上的所有文字都作为图上标签。先把同一句话被折行拆开的几行合并，保证整句翻译（只有当上一行写到文本框边缘、没有结束句子、且下一行不是新的项目符号或编号时才合并）。堆叠的类别名称、图例和表格单元格保持分开，译文仍对准各自的柱形或行。
+  - 幻灯片标题（靠近顶部的最大文字）作为标题；项目符号、句子和注释另在图片下方以正文形式列出。
+  - 在多页重复出现的页眉、页脚和类别名称只翻译一次。
 - **EPUB / HTML**（[`extract_html.py`](doctrans/extract_html.py)）：按 EPUB 阅读顺序读取，把 HTML 结构（标题、段落、列表、引文、表格、图片、脚注容器）映射为同一种块结构。
 - **Markdown / TXT**（[`extract_md.py`](doctrans/extract_md.py)）：直接解析；本地图片作为图片处理。
 
@@ -192,6 +198,7 @@ python3 app.py                                        # 打开 http://127.0.0.1:
 ### 5. 校验、重试与缓存
 
 - 检查每次回复是否包含所有片段编号。
+- 译文长度与原文明显不符（例如上文被混进标题，或较弱的模型把相邻片段合并）时，该片段会单独重新发送。
 - 遗漏或被截断的片段重新发送，每次请求减半。
 - 网络错误和限流（429）自动退避重试。
 - 每个已译片段都存入 `<输出文件夹>/.cache/translations.jsonl`。程序崩溃、额度用尽，或修改 `terms.json` 后重新运行，都只为缺失部分付费。
@@ -247,7 +254,7 @@ python3 app.py                                        # 打开 http://127.0.0.1:
 - **E. 中国相关词汇**：使用标准译名（伪军、户籍、国有企业、乡镇企业等），能确认的中文引文还原原文。*仅中日文目标语言。*
 - **F. 原文中的非英语术语**：保留或统一音译，首次出现时简要释义。
 - **G. 不改动的内容**：引文照常翻译；数学公式、符号、数字和编号保持原样。
-- **H. 参考文献**：保留原文。
+- **H. 参考文献**：保留原文。对应默认开启的选项 *Keep reference list / bibliography in the original*：References、Bibliography、Literaturverzeichnis、Quellen、参考文献、引用文献等标题下的全部内容（以及以此为标题的幻灯片）都不发送翻译，也能节省费用。取消勾选或使用 `--translate-references` 即可翻译参考文献，作者名、年份和页码保持原样。
 
 编辑 `skill_prompt.md` 即可修改规则；`[CJK] … [/CJK]` 之间的内容只在目标语言为中文/日文时发送。脚注和尾注默认保留原文（勾选 *Translate footnotes / endnotes* 可翻译）。
 
@@ -286,7 +293,7 @@ python -m doctrans paper.pdf --estimate                                # 只估�
 python -m doctrans paper.pdf --preset "Mock (no API – test layout)"    # 免费试运行
 ```
 
-参数：`--preset --provider --base-url --api-key --model --vision-model --target --source --pages --layout {A,B} --glossary --instructions --concurrency --chunk-chars --out --no-figures --no-legend --no-tables --no-term-pass --no-pdf --no-brackets --no-academic-rules --translate-notes --estimate`。详见 `python -m doctrans --help`。
+参数：`--preset --provider --base-url --api-key --model --vision-model --target --source --pages --layout {A,B} --glossary --instructions --concurrency --chunk-chars --out --no-figures --no-legend --no-tables --no-term-pass --no-pdf --no-brackets --no-academic-rules --translate-notes --translate-references --pdf-mode --estimate`。详见 `python -m doctrans --help`。
 
 ---
 
@@ -314,6 +321,7 @@ python -m doctrans paper.pdf --preset "Mock (no API – test layout)"    # 免�
 
 ## 局限
 
+- **幻灯片模式**保留了版式，但主要文字会出现两次（图片中和图片下方）。文字很密的幻灯片，图中译文字号会较小，请以图片下方的文字为准。幻灯片中照片或截图里的文字不翻译。版式类似幻灯片的竖版报告，可能需要手动选择 *PDF layout → Slides*。
 - **PDF 结构靠推断**：根据字体和位置判断结构。三栏及以上、侧栏、首字下沉、封面、杂志式排版等特殊版式可能顺序错乱或被误判为图片。请检查 `<文件名>_source.md`。
 - **扫描版 PDF** 需要支持图像的模型，质量取决于模型；整页没有本地 OCR。
 - **数学公式**保留为提取出的文字，复杂公式不会重建为 LaTeX。

@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from .budget import make_plan, split_text
+from .budget import est_tokens, make_plan, split_text
 from .llm import LLM, LLMError
 
 CJK_TARGETS = {"简体中文", "繁體中文", "日本語"}
@@ -80,6 +80,9 @@ def skill_text(s) -> str:
     t = re.sub(r"<!--.*?-->", "", SKILL_FILE.read_text(encoding="utf-8"), flags=re.S)
     keep = s.target_lang in CJK_TARGETS
     t = re.sub(r"\[CJK\](.*?)\[/CJK\]", (lambda m: m.group(1)) if keep else "", t, flags=re.S)
+    if not getattr(s, "keep_references", True):   # user wants the bibliography translated
+        t = re.sub(r"(?m)^H\. Bibliography.*$", "H. Bibliography entries are translated too; keep author "
+                   "names, years, volume/page numbers and URLs as they are.", t)
     if not s.bracket_terms:                       # user turned bracketing off
         t = re.sub(r"(?m)^C\. At the FIRST.*$", "", t)
     if not keep:
@@ -103,8 +106,9 @@ def system_prompt(s) -> str:
         "formulas and all numbers exactly as written. In author–year citations keep names and years as in the "
         "original, e.g. (Baur et al., 2024).",
         "4. Headings: translate concisely and keep their numbering.",
-        "5. Return a segment unchanged if it is already in the target language, a bibliography entry, "
-        "a pure number, a URL or code.",
+        "5. Return a segment unchanged if it is already in the target language, "
+        + ("a bibliography entry, " if getattr(s, "keep_references", True) else "")
+        + "a pure number, a URL or code.",
         "6. When a request lists terminology, use exactly those renderings.",
     ]
     if tgt == "简体中文":
@@ -148,7 +152,8 @@ def _terms_block(terms) -> str:
 def body_user_prompt(segs: list[Seg], context: str, terms=()) -> str:
     head = "Translate the following segments.\n" + _terms_block(terms)
     if context:
-        head += f"\nPreceding text, for context only (do not translate or output it):\n\"\"\"{context}\"\"\"\n"
+        head += ("\n[CONTEXT ONLY – the end of the previous passage. Do NOT translate it and do NOT "
+                 f"put it into any segment.]\n\"\"\"{context}\"\"\"\n[END OF CONTEXT]\n")
     return head + "\n" + "\n".join(f'<seg id="{x.id}">{x.text}</seg>' for x in segs)
 
 
@@ -156,7 +161,9 @@ def label_user_prompt(segs: list[Seg], ctx: str, terms=()) -> str:
     head = ("The segments below are short text items taken from figures and tables (titles, axis titles, "
             "legend entries, column headers, row labels, notes). Translate each one concisely so it fits "
             "the same space. Do NOT add the original in parentheses. Keep numbers, units and standard "
-            "abbreviations (EU, USA, GDP …) in their usual target-language form.\n") + _terms_block(terms)
+            "abbreviations (EU, USA, GDP …) in their usual target-language form. Every segment is a "
+            "separate item: translate each one on its own and never move words from one segment to "
+            "another, even if a segment looks like an incomplete fragment.\n") + _terms_block(terms)
     if ctx:
         head += f"\nCaption(s) for context:\n\"\"\"{ctx[:1500]}\"\"\"\n"
     return head + "\n" + "\n".join(f'<seg id="{x.id}">{x.text}</seg>' for x in segs)
@@ -346,6 +353,9 @@ class Translator:
         got = {sid: txt.strip() for sid, txt in SEG_RE.findall(reply)}
         missing = []
         for x in batch:
+            if x.id in got and got[x.id] and _implausible(x.text, got[x.id]) and depth < 2:
+                missing.append(x)          # retried on its own (smaller request, no merging)
+                continue
             if x.id in got and got[x.id]:
                 x.zh = got[x.id]
                 self._store(x, x.zh)
@@ -358,6 +368,15 @@ class Translator:
                 self._do_batch(system, kind, missing[half:], ctx, depth + 1)
             else:
                 self._do_batch(system, kind, missing, ctx, depth + 1)
+
+
+def _implausible(src: str, out: str) -> bool:
+    """A translation far longer or shorter than its source: context leaked into it, neighbouring
+    segments were merged into it, or most of it was dropped. Such segments are re-sent alone."""
+    a, b = est_tokens(src), est_tokens(out)
+    if b > 3 * a + 25:
+        return True
+    return a > 30 and b < 0.25 * a
 
 
 def _spread_sample(text: str, limit: int) -> str:

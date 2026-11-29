@@ -9,7 +9,9 @@ from pathlib import Path
 SUPS = dict(zip("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789"))
 SYMBOLS = {"→": r"$\rightarrow$", "←": r"$\leftarrow$", "≈": r"$\approx$", "≤": r"$\leq$",
            "≥": r"$\geq$", "×": r"$\times$", "−": r"$-$", "±": r"$\pm$", "‰": r"\textperthousand{}",
-           "√": r"$\surd$", "∑": r"$\sum$", "∆": r"$\Delta$", "Δ": r"$\Delta$"}
+           "√": r"$\surd$", "∑": r"$\sum$", "∆": r"$\Delta$", "Δ": r"$\Delta$",
+           # glyphs missing from the default Chinese fonts (Japanese/slide sources)
+           "・": "·", "◼": "■", "◾": "■", "▪": "■", "❖": "◆", "➢": "▶", "►": "▶"}
 
 PREAMBLE = r"""\documentclass[11pt]{ctexart}
 \usepackage[a4paper, top=2.5cm, bottom=2.5cm, left=2.8cm, right=2.5cm]{geometry}

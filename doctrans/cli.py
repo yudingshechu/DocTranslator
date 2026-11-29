@@ -26,12 +26,16 @@ def main(argv=None):
     ap.add_argument("--instructions", dest="extra_instructions")
     ap.add_argument("--concurrency", type=int)
     ap.add_argument("--chunk-chars", dest="batch_chars", type=int, help="characters per request (default 3000)")
+    ap.add_argument("--pdf-mode", choices=["auto", "document", "slides"],
+                    help="PDF layout: auto (landscape decks → slides), document (reflow text), slides")
     ap.add_argument("--no-academic-rules", action="store_true",
                     help="do not send the condensed academic-translation skill with each request")
     ap.add_argument("--out", dest="output_dir")
     for flag in ("figures", "legend", "tables", "term-pass", "pdf", "brackets"):
         ap.add_argument(f"--no-{flag}", action="store_true")
     ap.add_argument("--translate-notes", action="store_true")
+    ap.add_argument("--translate-references", action="store_true",
+                    help="also translate the reference list / bibliography (default: keep original)")
     ap.add_argument("--estimate", action="store_true", help="only extract and estimate size")
     a = ap.parse_args(argv)
 
@@ -40,7 +44,7 @@ def main(argv=None):
         s.apply_preset(a.preset)
     for k in ("provider", "base_url", "api_key", "model", "vision_model", "target_lang", "source_lang",
               "pages", "layout", "glossary_path", "extra_instructions", "concurrency", "output_dir",
-              "batch_chars"):
+              "batch_chars", "pdf_mode"):
         v = getattr(a, k, None)
         if v is not None:
             setattr(s, k, v)
@@ -51,6 +55,7 @@ def main(argv=None):
     s.build_pdf = not a.no_pdf
     s.bracket_terms = not a.no_brackets
     s.translate_notes = a.translate_notes
+    s.keep_references = not a.translate_references
     s.academic_rules = not a.no_academic_rules
 
     for f in a.files:

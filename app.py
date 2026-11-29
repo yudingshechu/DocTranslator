@@ -53,8 +53,8 @@ HAS_XELATEX = bool(shutil.which("xelatex"))
 FIELDS = ["preset", "api_key", "model", "target_lang", "layout", "pages",
           "base_url", "vision_model", "effort", "source_lang",
           "bracket_terms", "translate_figures", "figure_legend", "translate_tables", "translate_notes",
-          "term_pass", "ocr_scanned", "build_pdf", "glossary_path", "extra_instructions",
-          "concurrency", "batch_chars", "academic_rules", "output_dir"]
+          "term_pass", "ocr_scanned", "build_pdf", "keep_references", "glossary_path", "extra_instructions",
+          "concurrency", "batch_chars", "academic_rules", "pdf_mode", "output_dir"]
 
 
 # ----------------------------------------------------------------- helpers
@@ -375,6 +375,13 @@ with gr.Blocks(title="DocTranslator", analytics_enabled=False) as demo:
                 effort = gr.Dropdown(["", "low", "medium", "high"], value=S0.effort,
                                      label="Effort (Claude only; blank = default)")
                 source_lang = gr.Textbox(label="Source language", value=S0.source_lang)
+                pdf_mode = gr.Dropdown([("Auto (landscape decks → slides)", "auto"),
+                                        ("Document – reflow text, figures in place", "document"),
+                                        ("Slides – keep each page's layout", "slides")],
+                                       value=S0.pdf_mode if S0.pdf_mode in ("auto", "document", "slides") else "auto",
+                                       label="PDF layout",
+                                       info="Slides: each page becomes a translated image of the slide, "
+                                            "followed by its title and main text.")
                 with gr.Row():
                     concurrency = gr.Number(S0.concurrency, label="Parallel requests", precision=0,
                                             info="Lower this if you see rate-limit errors.")
@@ -391,6 +398,8 @@ with gr.Blocks(title="DocTranslator", analytics_enabled=False) as demo:
                 translate_tables = gr.Checkbox(S0.translate_tables, label="Translate tables")
                 bracket_terms = gr.Checkbox(S0.bracket_terms, label="术语（English） on first use")
                 translate_notes = gr.Checkbox(S0.translate_notes, label="Translate footnotes / endnotes")
+                keep_references = gr.Checkbox(S0.keep_references,
+                                              label="Keep reference list / bibliography in the original")
                 term_pass = gr.Checkbox(S0.term_pass, label="Build a term list first (more consistent terms)")
                 ocr_scanned = gr.Checkbox(S0.ocr_scanned, label="Transcribe scanned pages with vision model")
                 build_pdf = gr.Checkbox(S0.build_pdf and HAS_XELATEX, interactive=HAS_XELATEX,
@@ -424,8 +433,8 @@ with gr.Blocks(title="DocTranslator", analytics_enabled=False) as demo:
 
     comps = [preset, api_key, model, target_lang, layout, pages, base_url, vision_model, effort, source_lang,
              bracket_terms, translate_figures, figure_legend, translate_tables, translate_notes, term_pass,
-             ocr_scanned, build_pdf, glossary_path, extra_instructions, concurrency, batch_chars,
-             academic_rules, output_dir]
+             ocr_scanned, build_pdf, keep_references, glossary_path, extra_instructions, concurrency, batch_chars,
+             academic_rules, pdf_mode, output_dir]
     assert len(comps) == len(FIELDS)
     preset.change(on_preset, [preset, prev_preset] + comps,
                   [prev_preset, api_key, model, base_url, vision_model, concurrency, key_hint, conn_msg])

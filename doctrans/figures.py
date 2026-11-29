@@ -101,16 +101,31 @@ def render_vector(fig: Figure, pdf_path: str, out_dir: Path, dpi: int) -> None:
     tmp.insert_pdf(_src(pdf_path), from_page=fig.page, to_page=fig.page)
     pg = tmp[0]
     clip = pymupdf.Rect(fig.rect)
+    red = []
     for l in labs:
         r = pymupdf.Rect(l.bbox)
-        pg.add_redact_annot(r + (0.3, 0.6, -0.3, -0.6) if l.rotate == 0 else r + (0.6, 0.3, -0.6, -0.3),
-                            fill=False)
+        rr = r + (0.3, 0.6, -0.3, -0.6) if l.rotate == 0 else r + (0.6, 0.3, -0.6, -0.3)
+        red.append(rr)
+        pg.add_redact_annot(rr, fill=False)
     pg.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE,
                         graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
                         text=pymupdf.PDF_REDACT_TEXT_REMOVE)
+    # Text that is not translated (numbers, units) but sat inside a redacted box is put back.
+    keep = [l for l in fig.labels if l not in labs and l.rotate == 0
+            and any((pymupdf.Rect(l.bbox) & rr).get_area() > 0.3 * max(pymupdf.Rect(l.bbox).get_area(), 0.01)
+                    for rr in red)]
+    for l in keep:
+        try:
+            pg.insert_htmlbox(pymupdf.Rect(l.bbox) + (-1, -1, 1, 1), _html_escape(l.text), css=_css(l))
+        except Exception:
+            pass
     for l in labs:
         r = pymupdf.Rect(l.bbox)
-        if l.rotate in (90, 270):
+        multiline = r.height > l.size * 1.8
+        if multiline:
+            # a wrapped paragraph: keep its width, allow a little extra height below
+            r = pymupdf.Rect(r.x0, r.y0 - 1, r.x1 + min(r.width * 0.15, l.size * 3), r.y1 + l.size * 0.6)
+        elif l.rotate in (90, 270):
             grow = r.height * 0.25
             r = pymupdf.Rect(r.x0 - 1, r.y0 - grow, r.x1 + 1, r.y1 + grow)
         else:
@@ -130,6 +145,8 @@ def render_vector(fig: Figure, pdf_path: str, out_dir: Path, dpi: int) -> None:
         except Exception as e:  # never lose the figure because of one label
             fig.note += f" label overlay failed: {e};"
     out = out_dir / "images" / f"{fig.name}.png"
+    if getattr(fig, "slide", False):
+        dpi = min(dpi, 150)          # a whole slide: keeps the PDF/zip size reasonable
     pg.get_pixmap(dpi=dpi, clip=clip).save(str(out))
     fig.out_path = f"images/{out.name}"
 

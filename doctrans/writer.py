@@ -44,9 +44,13 @@ def translators_note(D: Document, s, model: str, failed: int) -> str:
             items.append("术语标注：专业术语、人名、机构名首次出现时以全角括号附原文，此后仅用译名。")
         scope = "正文、标题、图表标题、表格"
         scope += "及图中文字" if s.translate_figures else ""
-        scope += "已翻译；脚注/尾注" + ("已翻译" if s.translate_notes else "保留原文") + "；参考文献保留原文。"
+        scope += "已翻译；脚注/尾注" + ("已翻译" if s.translate_notes else "保留原文") + ("；参考文献保留原文。" if getattr(s, "keep_references", True) else "；参考文献已翻译。")
         items.append("翻译范围：" + scope)
-        if nfig and s.translate_figures:
+        nslide = sum(1 for b in D.blocks if b.kind == "figure" and b.figure and b.figure.slide)
+        if nslide:
+            items.append(f"幻灯片版式：原文为幻灯片（共 {nslide} 页）。每页保留原版式，译文直接排入页面图片；"
+                         "图片下方另列该页标题与主要文字的译文，便于阅读和检索。")
+        elif nfig and s.translate_figures:
             items.append("图表：图中文字已替换为译文" + ("，图下附原文—译文对照" if s.figure_legend else "")
                          + "；未改动的原图另存于 `images/` 目录（文件名以 `_orig` 结尾）。")
         if D.warnings or failed:
@@ -108,6 +112,8 @@ def render(D: Document, s, model: str, failed: int, mode: str = "target") -> str
                 out.append(f"**{T(b.caption)}**\n")
             rows = b.zh_rows if (tgt and b.zh_rows) else b.rows
             out.append(_table_md(rows or []) + "\n")
+        elif k == "figure" and b.figure and b.figure.slide:
+            out.extend(_slide_md(b.figure, tgt, bilingual, cjk))
         elif k == "figure" and b.figure:
             f = b.figure
             path = (f.out_path or f.orig_path) if tgt else f.orig_path
@@ -132,6 +138,29 @@ def render(D: Document, s, model: str, failed: int, mode: str = "target") -> str
             out.append(f"![page {b.page + 1}](images/{Path(b.image_path).name})\n")
             out.append(f"> {'（扫描页，未能识别文字）' if cjk else '(scanned page, not transcribed)'}\n")
     return "\n".join(out).rstrip() + "\n"
+
+
+def _slide_md(f, tgt: bool, bilingual: bool, cjk: bool) -> list[str]:
+    """One slide: heading (slide title), the translated slide image, then its main text."""
+    def zh(lab):
+        return (lab.zh if (tgt and lab.zh) else lab.text).strip()
+
+    no = (f.page or 0) + 1
+    out = []
+    title = " ".join(zh(f.labels[i]) for i in f.title_idx).strip()
+    fallback = (f"第 {no} 页" if cjk else f"Slide {no}") if tgt else f"Slide {no}"
+    out.append(f"## {title or fallback}\n")
+    path = (f.out_path or f.orig_path) if tgt else f.orig_path
+    out.append(f"![Slide {no}]({path})\n")
+    for i in f.text_idx:
+        lab = f.labels[i]
+        if bilingual and lab.zh and lab.zh.strip() != lab.text.strip():
+            out.append(f"> {lab.text.strip()}\n\n{lab.zh.strip()}\n")
+        else:
+            out.append(zh(lab) + "\n")
+    if f.note.strip():
+        out.append(f"> 注：{f.note.strip()}\n")
+    return out
 
 
 def write_outputs(D: Document, s, out_dir: Path, model: str, failed: int) -> tuple[Path, Path]:

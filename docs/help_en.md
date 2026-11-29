@@ -19,7 +19,8 @@ More controls:
 
 - **Estimate size (free)**: shows how much text the document has, before you spend anything.
 - **Mock (no API – test layout)**: a provider that tries the whole workflow for free.
-- **Advanced options**: parallel requests, characters per request, glossary, footnotes, PDF on/off, extra instructions.
+- **PDF layout** (Advanced): *Auto* treats landscape slide decks as slides – each slide stays a picture with the translation inside, plus its text below. Choose *Document* or *Slides* to override.
+- **Advanced options**: parallel requests, characters per request, glossary, footnotes, reference list (kept in the original by default), PDF on/off, extra instructions.
 - **Quit DocTranslator**: stops the program. Closing the tab only hides it; the program keeps running in the background.
 
 ### Problems

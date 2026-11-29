@@ -40,6 +40,7 @@ It was written for translating academic texts into **Chinese** with an academic-
 | **Input formats** | PDF (text layer), scanned PDF pages (via a vision model), EPUB, HTML/XHTML, Markdown, TXT |
 | **Everything is translated** | Body text, headings, lists, quotations, table cells, figure and table captions, and the **text inside figures** (axis titles, legends, labels) |
 | **Figures stay figures** | Vector charts in PDFs: original text removed, translation typeset at the same position, size, colour and angle. Raster images: text found by OCR and repainted. A legend under each figure lists `original → translation` |
+| **Slide decks** | Presentation-style PDFs (landscape pages full of charts and text boxes) are detected automatically: every slide is kept as a picture with the translation typeset into it, followed by the slide title and its main text as readable, searchable paragraphs |
 | **Tables** | Ruled tables become real Markdown tables. Unruled tables are translated in place as images, so their layout survives |
 | **Academic conventions built in** | A condensed academic-translation rule set is sent with every request: faithful and complete, consistent terminology, 术语（English） on first use, 【译注】 for errors in the source, standard Chinese renderings, maths and numbers untouched, bibliography left in the original |
 | **Consistent terminology** | Your glossary plus an automatic term-extraction pass (`terms.json`, editable). Each request gets only the terms that occur in its own piece |
@@ -111,7 +112,8 @@ Other controls:
 | **Translate into** | Target language (简体中文, 繁體中文, English, 日本語, Deutsch, Français, or type another) |
 | **Layout** | A = translation only · B = original + translation, paragraph by paragraph |
 | **PDF pages** | Translate a page range only, e.g. `1-10, 15` |
-| **Advanced options** | Base URL, vision model, Claude effort, source language, parallel requests, characters per request, academic rules on/off, figure/table/footnote switches, term pass, PDF on/off, glossary file, extra instructions, output folder |
+| **PDF layout** (Advanced) | *Auto* (default): landscape decks → slides, everything else → document. *Document*: text is re-flowed, figures translated in place. *Slides*: every page kept as a translated picture plus its text |
+| **Advanced options** | PDF layout, base URL, vision model, Claude effort, source language, parallel requests, characters per request, academic rules on/off, figure/table/footnote switches, reference list on/off, term pass, PDF on/off, glossary file, extra instructions, output folder |
 | **📖 Help / 使用说明** | Shows the bilingual guide at any time |
 | **Quit DocTranslator** | Stops the program, including a running translation. Closing the browser tab only hides the page: the program and any running translation keep going in the background, and a double-click on the icon reopens the page |
 
@@ -160,6 +162,10 @@ Settings such as provider, model per provider and options are saved automaticall
   - Figures are found from embedded images and from clusters of vector drawings, and expanded to include their nearby labels. Every text span inside a figure becomes a *label* with its exact box, size, colour, weight and rotation.
   - Ruled tables are read cell by cell.
   - Pages without a text layer are flagged as *scanned*.
+- **Slide decks** (PDF layout *Auto* with mostly landscape pages, or *Slides*): reflowing a slide destroys it, so each page is handled as one picture.
+  - All text on the page becomes overlay labels. Lines that are wrapped parts of one sentence are joined first, so whole sentences are translated (a line is a wrap only if it runs to the edge of its text box, does not end a sentence and the next line does not start a new bullet or number). Stacked category names, legend entries and table cells stay separate so each translation stays next to its bar or row.
+  - The slide title (largest text near the top) becomes a heading; bullet points, sentences and notes are also written below the picture as normal text.
+  - Headers, footers and category names that repeat across slides are translated once.
 - **EPUB / HTML** ([`extract_html.py`](doctrans/extract_html.py)): follows the EPUB spine and maps HTML structure (headings, paragraphs, lists, quotes, tables, images, footnote containers) to the same block model.
 - **Markdown / TXT** ([`extract_md.py`](doctrans/extract_md.py)): parsed directly; local images become figures.
 
@@ -192,6 +198,7 @@ For small models (8B class) set *Characters per request* to 1,000–1,500. For l
 ### 5. Validation, retries and cache
 
 - Every reply is checked for the expected segment ids.
+- A translation that is implausibly long or short for its source (for example, the context snippet leaked into a heading, or a weak model merged neighbouring segments) is re-sent on its own.
 - Missing or truncated segments are re-sent, the request halved each time.
 - Network errors and rate limits (429) are retried with back-off.
 - Every translated segment is stored in `<output>/.cache/translations.jsonl`. A crash, a quota stop or a re-run after editing `terms.json` only pays for what is missing.
@@ -247,7 +254,7 @@ With *Academic translation rules* on (default), every request carries [`doctrans
 - **E. China-related vocabulary**: standard renderings (伪军, 户籍, 国有企业, 乡镇企业 …), with Chinese quotations restored where known. *CJK targets only.*
 - **F. Non-English terms in the source**: kept or transliterated consistently, glossed once.
 - **G. Unchanged**: quotations are translated; maths, symbols, numbers and numbering stay as they are.
-- **H. Bibliography**: left in the original language.
+- **H. Bibliography**: left in the original language. This is the default option *Keep reference list / bibliography in the original*: everything under a heading such as References, Bibliography, Literaturverzeichnis, Quellen, 参考文献 or 引用文献 (and slides titled like that) is not sent for translation, which also saves cost. Untick it, or use `--translate-references`, to translate the list; author names, years and page numbers are then kept as they are.
 
 Edit `skill_prompt.md` to change the rules; text between `[CJK] … [/CJK]` is only sent for Chinese/Japanese targets. Footnotes and endnotes stay in the original by default (*Translate footnotes / endnotes* switches that on).
 
@@ -286,7 +293,7 @@ python -m doctrans paper.pdf --estimate                                # size on
 python -m doctrans paper.pdf --preset "Mock (no API – test layout)"    # free dry run
 ```
 
-Options: `--preset --provider --base-url --api-key --model --vision-model --target --source --pages --layout {A,B} --glossary --instructions --concurrency --chunk-chars --out --no-figures --no-legend --no-tables --no-term-pass --no-pdf --no-brackets --no-academic-rules --translate-notes --estimate`. See `python -m doctrans --help`.
+Options: `--preset --provider --base-url --api-key --model --vision-model --target --source --pages --layout {A,B} --glossary --instructions --concurrency --chunk-chars --out --no-figures --no-legend --no-tables --no-term-pass --no-pdf --no-brackets --no-academic-rules --translate-notes --translate-references --pdf-mode --estimate`. See `python -m doctrans --help`.
 
 ---
 
@@ -314,6 +321,7 @@ Options: `--preset --provider --base-url --api-key --model --vision-model --targ
 
 ## Limitations
 
+- **Slide mode** keeps the layout but the main text appears twice (in the picture and below it). Very dense slides get small overlay text: the text below the picture is the readable version. Text inside photos/screenshots on slides is not translated. Portrait reports with slide-like pages may need *PDF layout → Slides* set by hand.
 - **PDF structure is inferred** from fonts and positions. Unusual layouts can come out in the wrong order or be taken for figures: three or more columns, sidebars, drop caps, covers, magazine layouts. Check `<name>_source.md`.
 - **Scanned PDFs** need a vision-capable model, and quality depends on it. There is no local OCR for full pages.
 - **Mathematics** is kept as extracted text. Complex equations are not rebuilt as LaTeX.
