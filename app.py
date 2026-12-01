@@ -54,7 +54,7 @@ FIELDS = ["preset", "api_key", "model", "target_lang", "layout", "pages",
           "base_url", "vision_model", "effort", "source_lang",
           "bracket_terms", "translate_figures", "figure_legend", "translate_tables", "translate_notes",
           "term_pass", "ocr_scanned", "build_pdf", "keep_references", "html_translation", "html_bilingual",
-          "html_page_layout", "glossary_path", "extra_instructions",
+          "html_layout", "glossary_path", "extra_instructions",
           "concurrency", "batch_chars", "academic_rules", "pdf_mode", "output_dir"]
 
 
@@ -417,9 +417,12 @@ with gr.Blocks(title="DocTranslator", analytics_enabled=False) as demo:
                 translate_notes = gr.Checkbox(S0.translate_notes, label="Translate footnotes / endnotes")
                 keep_references = gr.Checkbox(S0.keep_references,
                                               label="Keep reference list / bibliography in the original")
-                html_page_layout = gr.Checkbox(S0.html_page_layout,
-                                               label="HTML from PDFs: keep each page's layout "
-                                                     "(untick for a plain reading layout)")
+                html_layout = gr.Dropdown(
+                    [("Auto – two-column papers & scans: reading; slides & single column: page", "auto"),
+                     ("Page layout – rebuild every page", "page"),
+                     ("Reading layout – plain text, paragraph by paragraph", "reading")],
+                    value=S0.html_layout if S0.html_layout in ("auto", "page", "reading") else "auto",
+                    label="HTML layout for PDFs")
                 term_pass = gr.Checkbox(S0.term_pass, label="Build a term list first (more consistent terms)")
                 ocr_scanned = gr.Checkbox(S0.ocr_scanned, label="Transcribe scanned pages with vision model")
                 build_pdf = gr.Checkbox(S0.build_pdf and HAS_XELATEX, interactive=HAS_XELATEX,
@@ -454,7 +457,7 @@ with gr.Blocks(title="DocTranslator", analytics_enabled=False) as demo:
 
     comps = [preset, api_key, model, target_lang, layout, pages, base_url, vision_model, effort, source_lang,
              bracket_terms, translate_figures, figure_legend, translate_tables, translate_notes, term_pass,
-             ocr_scanned, build_pdf, keep_references, html_translation, html_bilingual, html_page_layout,
+             ocr_scanned, build_pdf, keep_references, html_translation, html_bilingual, html_layout,
              glossary_path, extra_instructions, concurrency, batch_chars,
              academic_rules, pdf_mode, output_dir]
     assert len(comps) == len(FIELDS)

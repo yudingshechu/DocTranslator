@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.1 – 2026-12-01
+
+**Scanned PDFs with an OCR text layer** (JSTOR, library scans) – previously every page picture was taken for a figure and the translation was typeset over the still-visible original words.
+- Detected by invisible text (render mode 3) over a full-page picture; the picture is no longer a figure and the OCR text is translated as body text (Markdown, PDF and HTML).
+- OCR font sizes normalised per block; footnote blocks kept together; numbered section headings recognised at body size; drop caps joined.
+- Figures whose words are pixels under an invisible OCR layer are repainted instead of overlaid; in page-layout HTML the scanned words under a translation are covered with the paper colour.
+
+**Layout fixes that apply to all PDFs**
+- Two-column reading order: a block counts as full width only if it is wide or centred (column boxes that stick out past the middle no longer break the order).
+- Running headers/footers: control characters ignored; the bottom zone reaches 12 % so page numbers above repeated stamps are removed.
+
+**HTML layout**
+- New setting *HTML layout for PDFs* (Advanced; CLI `--html-layout auto|page|reading`, replaces `--html-reflow`). *Auto* (default): slide decks keep the page layout; papers, two-column articles, scans, books and reports with figures and charts get the reading layout.
+- Reading layout: figures and tables as cards with caption above/below as in the document, translated chart clickable for full size, figure text list expandable, sources/notes in small print; bilingual pairs original and translated figures side by side.
+
+**Tests**
+- `tests/test_layouts.py`: regression tests on synthetic PDFs for every layout problem fixed so far (no API key needed).
+
+
 ## 0.3.0 – 2026-12-01
 
 **HTML outputs**

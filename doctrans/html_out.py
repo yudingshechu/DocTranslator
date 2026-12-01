@@ -72,6 +72,12 @@ details.tnote ol{margin:.5rem 0 0 1.3rem}
 .pair ul{margin-left:1.2rem}
 .pair img{max-width:100%;height:auto;display:block;margin:.2rem auto;border-radius:3px}
 .cap{font-weight:700;font-size:.9rem;margin:.3rem 0}
+figure.card{margin:.2rem 0;padding:.6rem .7rem;border:1px solid var(--border);border-radius:4px;background:var(--bg)}
+figure.card a{display:block;max-width:100%}
+figure.card img{max-width:100%;height:auto;display:block;margin:.3rem auto;cursor:zoom-in}
+figure.card .cap{color:var(--accent);font-size:.88rem}
+.fignote{font-size:.78rem;color:var(--q);margin-top:.2rem}
+.pair.one figure.card{max-width:100%}
 .tbl{overflow-x:auto}
 .tbl table{border-collapse:collapse;width:100%;font-size:.85rem;font-family:system-ui,"Microsoft YaHei",sans-serif}
 .tbl th,.tbl td{border:1px solid var(--border);padding:.25rem .45rem;vertical-align:top}
@@ -306,10 +312,29 @@ def _render_backgrounds(D, out_dir: Path, redact, with_source: bool) -> dict:
                                 text=pymupdf.PDF_REDACT_TEXT_REMOVE)
         p = pdir / f"p{pno + 1:03d}_bg.png"
         pg.get_pixmap(matrix=mat).save(str(p))
+        if pno in getattr(D, "ocr_pages", ()) and redact.get(pno):
+            _paint_out(p, redact[pno])    # scanned page: the words are pixels – cover them
         paths[(pno, "bg")] = f"html_pages/{p.name}"
         tmp.close()
     src.close()
     return paths
+
+
+def _paint_out(png: Path, boxes) -> None:
+    """Fill each text box of a scanned page image with the surrounding paper colour."""
+    from PIL import Image, ImageDraw
+    from .figures import _border_color
+    im = Image.open(png).convert("RGB")
+    draw = ImageDraw.Draw(im)
+    for bb in boxes:
+        # OCR boxes are often a little narrower/lower than the printed words: pad generously
+        x0, y0, x1, y1 = (int(round(v * ZOOM)) for v in (bb[0] - 3, bb[1] - 2, bb[2] + 8, bb[3] + 2))
+        x0, y0 = max(0, x0), max(0, y0)
+        x1, y1 = min(im.width - 1, x1), min(im.height - 1, y1)
+        if x1 <= x0 or y1 <= y0:
+            continue
+        draw.rectangle([x0, y0, x1, y1], fill=_border_color(im, (x0, y0, x1, y1)))
+    im.save(png)
 
 
 def _page_div(pno, size, bg: str, items) -> str:
@@ -412,16 +437,22 @@ def _content(b, tgt: bool, s) -> str:
     if k == "code":
         return f"<pre>{_e(b.text)}</pre>"
     if k == "table":
-        cap = f'<div class="cap">{_inline(T(b.caption))}</div>' if b.caption else ""
+        cap = f'<figcaption class="cap">{_inline(T(b.caption))}</figcaption>' if b.caption else ""
         rows = b.zh_rows if (tgt and b.zh_rows) else b.rows
-        return cap + _table_html(rows or [])
+        return f'<figure class="card">{cap}{_table_html(rows or [])}</figure>'
     if k == "figure" and b.figure:
         f = b.figure
         path = (f.out_path or f.orig_path) if tgt else f.orig_path
-        cap = f'<div class="cap">{_inline(T(f.caption))}</div>' if f.caption else ""
+        cap = f'<figcaption class="cap">{_inline(T(f.caption))}</figcaption>' if f.caption else ""
         alt = _e(_plain(T(f.caption))[:80]) if f.caption else f.name
-        return (f'<img src="{path}" alt="{alt}">' + cap
-                + (_legend(f, s) if tgt and s.figure_legend else ""))
+        img = (f'<a href="{path}" target="_blank" title="open full size">'
+               f'<img src="{path}" alt="{alt}" loading="lazy"></a>')
+        legend = _legend(f, s) if tgt and s.figure_legend else ""
+        note = f'<div class="fignote">{_e(f.note.strip())}</div>' if tgt and f.note.strip() else ""
+        # keep the caption where the document has it: reports usually above, papers often below
+        above = bool(f.caption and f.caption.bbox and f.rect and f.caption.bbox[3] <= f.rect[1] + 6)
+        body = (cap + img) if above else (img + cap)
+        return f'<figure class="card">{body}{legend}{note}</figure>'
     if k == "scanned":
         return f'<img src="images/{Path(b.image_path).name}" alt="page {(b.page or 0) + 1}">'
     return ""
@@ -468,7 +499,7 @@ def _rows_for(b, s, bilingual: bool) -> list[str]:
     if not (a or t):
         return []
     cls = "pair"
-    if k == "note":
+    if k == "note" or (k == "para" and getattr(b, "_small", False)):     # footnotes, "Quelle: …" lines
         cls += " note"
     elif _is_question(b):
         cls += " q-pair"
@@ -489,12 +520,27 @@ def reflow_html(D, s, model: str, failed: int, bilingual: bool) -> str:
 
 
 # ============================================================== entry point
+def choose_page_layout(D, s) -> bool:
+    """Page layout (rebuild every page) or reading layout (clean article, paragraph pairs)?
+
+    auto: page layout only for slide decks, where each page *is* the unit of meaning.
+    Everything else – two-column papers, scans, books, reports with figures and charts – reads
+    better as text with its figures and tables placed in order (the reading layout).
+    """
+    if D.source_format != "pdf" or not D.page_sizes:
+        return False
+    mode = getattr(s, "html_layout", "auto")
+    if mode in ("page", "reading"):
+        return mode == "page"
+    return any(b.figure is not None and b.figure.slide for b in D.blocks if b.kind == "figure")
+
+
+
 def write_html(D, s, out_dir: Path, stem: str, model: str, failed: int, log=print) -> list[Path]:
     """Write the requested HTML files; returns their paths."""
     out: list[Path] = []
     cjk = s.target_lang in CJK_TARGETS
-    page_mode = (D.source_format == "pdf" and bool(D.page_sizes)
-                 and getattr(s, "html_page_layout", True))
+    page_mode = choose_page_layout(D, s)
     jobs = []
     if getattr(s, "html_translation", False):
         jobs.append((False, stem + ("_译文.html" if cjk else "_translated.html")))

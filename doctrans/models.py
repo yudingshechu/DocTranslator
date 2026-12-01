@@ -71,3 +71,5 @@ class Document:
     warnings: list[str] = field(default_factory=list)
     source_format: str = ""
     page_sizes: dict = field(default_factory=dict)   # PDF: page index -> (width, height) in pt
+    ocr_pages: set = field(default_factory=set)      # PDF: scanned pages with an invisible OCR text layer
+    two_col_pages: set = field(default_factory=set)  # PDF: pages read as two text columns

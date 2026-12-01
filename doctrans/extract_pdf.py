@@ -154,7 +154,8 @@ def parse_pages(spec: str, n: int) -> list[int]:
 
 
 def _hf_key(text: str) -> str:
-    return re.sub(r"\d+", "#", text.strip().lower())
+    t = re.sub(r"[\x00-\x1f\x7f]", " ", text)          # some stamps pad with control characters
+    return re.sub(r"\s+", " ", re.sub(r"\d+", "#", t.strip().lower()))
 
 
 def _header_footer_keys(doc, pages) -> set[str]:
@@ -168,7 +169,7 @@ def _header_footer_keys(doc, pages) -> set[str]:
                 continue
             for l in b["lines"]:
                 y0, y1 = l["bbox"][1], l["bbox"][3]
-                if y1 < h * 0.09 or y0 > h * 0.91:
+                if y1 < h * 0.09 or y0 > h * 0.88:
                     t = "".join(s["text"] for s in l["spans"]).strip()
                     if t:
                         seen.add(_hf_key(t))
@@ -422,7 +423,7 @@ def _slide_figure(page, pno: int, tblocks, hf: set[str], settings, img_dir: Path
     labels = _merge_wrapped_labels(labels)
     for i, l in enumerate(labels):
         y0, y1 = l.bbox[1], l.bbox[3]
-        if (y1 < H * 0.09 or y0 > H * 0.91) and _hf_key(l.text) in hf:
+        if (y1 < H * 0.09 or y0 > H * 0.88) and _hf_key(l.text) in hf:
             footer.add(i)
     name = f"p{pno + 1:03d}_slide"
     orig = img_dir / f"{name}_orig.png"
@@ -462,6 +463,86 @@ def _slide_figure(page, pno: int, tblocks, hf: set[str], settings, img_dir: Path
     tmp = [Block(kind="para", text=str(i), bbox=labels[i].bbox) for i in txt]
     fig.text_idx = [int(b.text) for b in _reading_order(tmp, W)]
     return fig
+
+
+def _text_trace(page) -> list[tuple[pymupdf.Rect, int, bool]]:
+    """(span box, characters, invisible?) for every text span. OCR layers over scans are drawn
+    with render mode 3 (invisible): the visible words are pixels of the page image."""
+    out = []
+    try:
+        for sp in page.get_texttrace():
+            n = len(sp.get("chars", ()))
+            if n:
+                out.append((pymupdf.Rect(sp["bbox"]), n, sp.get("type", 0) == 3 or sp.get("opacity", 1) == 0))
+    except Exception:
+        pass
+    return out
+
+
+def _invisible_share(trace, rect: pymupdf.Rect | None = None) -> float:
+    tot = inv = 0
+    for r, n, invisible in trace:
+        if rect is not None and not rect.contains(pymupdf.Point((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)):
+            continue
+        tot += n
+        inv += n if invisible else 0
+    return inv / tot if tot else 0.0
+
+
+_OCR_SECTION = re.compile(r"^\s*\d{1,2}(\.\d{1,2})*\.?\s+[A-Z][^.]{2,85}$")
+_OCR_NOTE = re.compile(r"^\s*(\d{1,3}|\*{1,3}|[†‡§])\s*[A-Z(“\"]")
+
+
+def _ocr_normalise(tblocks, body: float, H: float):
+    """OCR layers guess a font size per line (body lines vary ±15 %), which splits paragraphs
+    and invents headings. Snap sizes near the body size to it, re-join stacked lines, and join
+    a numbered section heading with its short centred continuation line."""
+    for r, ls in tblocks:
+        # Footnote block (lower half, starts with a note marker): keep it together as small text.
+        if r.y0 > H * 0.5 and _OCR_NOTE.match(ls[0].text) and \
+                sorted(l.size for l in ls)[len(ls) // 2] < body * 1.1:
+            for l in ls:
+                l.size = round(body * 0.8, 1)
+            continue
+        # Decide per block, not per line: a body block keeps all its lines (also a short last
+        # line such as "extreme." that OCR sized small); a footnote block stays small as a whole.
+        sizes = sorted(l.size for l in ls)
+        median = sizes[len(sizes) // 2]
+        if body * 0.88 <= median < body * 1.5:          # only real titles are much larger
+            for l in ls:
+                if body * 0.7 <= l.size < body * 1.5:
+                    l.size = body
+    tblocks = _merge_line_blocks([(r, ls) for r, ls in tblocks])
+    out = []
+    for r, ls in tblocks:
+        joined = False
+        for k in range(len(out) - 1, max(-1, len(out) - 7), -1):   # blocks of the other column sort in between
+            pr, pls = out[k]
+            a, b = pls[-1], ls[0]
+            if (len(pls) == 1 and len(ls) == 1 and _OCR_SECTION.match(a.text.strip())
+                    and len(b.text.strip()) <= 40 and b.text.strip()[:1].isupper()
+                    and 0 <= b.rect.y0 - a.rect.y1 <= 1.2 * a.size
+                    and b.rect.x0 >= a.rect.x0 - 2 and b.rect.x1 <= a.rect.x1 + 2):
+                out[k] = [pr | r, pls + ls]
+                joined = True
+                break
+        if not joined:
+            out.append([r, ls])
+    for _, ls in out:
+        if len(ls) <= 2 and _OCR_SECTION.match(" ".join(l.text.strip() for l in ls)):
+            for l in ls:
+                l.bold = True             # → recognised as a heading (same size as body text)
+    return out
+
+
+def _to_pixel_labels(labels: list[Label], clip: pymupdf.Rect, dpi: int) -> list[Label]:
+    """Page-coordinate labels → pixel coordinates of the figure image (for raster repainting)."""
+    k = dpi / 72
+    for l in labels:
+        x0, y0, x1, y1 = l.bbox
+        l.bbox = ((x0 - clip.x0) * k, (y0 - clip.y0) * k, (x1 - clip.x0) * k, (y1 - clip.y0) * k)
+        l.size = l.size * k
+    return labels
 
 
 def _split_wide_lines(page_dict) -> None:
@@ -571,7 +652,7 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
             # drop running header/footer lines (slides keep them: they are part of the picture)
             if not slides:
                 lines = [l for l in lines
-                         if not ((l.rect.y1 < H * 0.09 or l.rect.y0 > H * 0.91) and _hf_key(l.text) in hf)]
+                         if not ((l.rect.y1 < H * 0.09 or l.rect.y0 > H * 0.88) and _hf_key(l.text) in hf)]
             if lines:
                 r = pymupdf.Rect(lines[0].rect)
                 for l in lines[1:]:
@@ -583,6 +664,13 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
         txt_len = sum(len(l.text.strip()) for _, ls in tblocks for l in ls)
         big_img = any((r.width * r.height) > 0.5 * W * H
                       for img in page.get_images(full=True) for r in page.get_image_rects(img[0]))
+        trace = _text_trace(page)
+        # A scanned page with an OCR text layer: the page picture is the scan, not a figure;
+        # its (invisible) text layer is translated as normal body text.
+        ocr_page = big_img and txt_len >= 25 and _invisible_share(trace) >= 0.6
+        if ocr_page:
+            D.ocr_pages.add(pno)
+            tblocks = _ocr_normalise(tblocks, body, H)
         if txt_len < 25 and big_img:
             pth = img_dir / f"p{pno + 1:03d}_scan.png"
             page.get_pixmap(dpi=150).save(str(pth))
@@ -593,6 +681,9 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
 
         if slides:
             fig = _slide_figure(page, pno, tblocks, hf, settings, img_dir)
+            if ocr_page:          # scanned slide: repaint the picture's words, don't overlay them
+                fig.kind = "raster"
+                fig.labels = _to_pixel_labels(fig.labels, page.rect, min(settings.figure_dpi, 150))
             items.append(Block(kind="figure", figure=fig, page=pno, bbox=tuple(page.rect),
                                translate=any(l.translate for l in fig.labels)))
             continue
@@ -643,6 +734,8 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
             if img[0] in logos:
                 continue
             for r in page.get_image_rects(img[0]):
+                if ocr_page and (r & page.rect).get_area() > 0.5 * W * H:
+                    continue          # the scan itself
                 r = r & page.rect
                 if r.width >= 60 and r.height >= 40:
                     cand.append(pymupdf.Rect(r))
@@ -751,6 +844,12 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
                          caption=rg.get("caption"), orig_path=f"images/{orig.name}")
             if not labels:
                 fig.kind = "raster"   # no text layer inside → OCR the rendered image
+            elif _invisible_share(trace, r) >= 0.6:
+                # The words are pixels of a picture with an invisible OCR layer on top: removing
+                # the (invisible) text and typesetting over it would overlap the visible words.
+                # Paint over them instead, like any raster image.
+                fig.kind = "raster"
+                fig.labels = _to_pixel_labels(labels, clip, settings.figure_dpi)
             items.append(Block(kind="figure", figure=fig, page=pno, bbox=tuple(r),
                                translate=has_text or fig.kind == "raster"))
 
@@ -788,9 +887,12 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
         page_items = [b for b in items if b.page == pno and not getattr(b, "_ordered", False)]
         for b in page_items:
             items.remove(b)
-        for b in _reading_order(page_items, W):
+        info: dict = {}
+        for b in _reading_order(page_items, W, info):
             b._ordered = True  # type: ignore[attr-defined]
             items.append(b)
+        if info.get("two_col"):
+            D.two_col_pages.add(pno)
 
     # ---- heading levels
     big = sorted({s for s in heading_sizes if s >= body * 1.15}, reverse=True)
@@ -803,7 +905,7 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
         else:
             b.level = min(len(big) + 1, 4)
 
-    D.blocks = _stitch(items)
+    D.blocks = _stitch(_join_drop_caps(items))
     if slides and D.title == Path(path).stem:
         first = next((b.figure for b in D.blocks if b.kind == "figure" and b.figure and b.figure.title_idx), None)
         if first:
@@ -812,6 +914,11 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
         h1 = next((b for b in D.blocks if b.kind == "heading"), None)
         if h1:
             D.title = re.sub(r"\*", "", h1.text)
+    if D.ocr_pages:
+        log(f"{len(D.ocr_pages)} scanned page(s) with an OCR text layer: translating the OCR text "
+            "(scan images are not treated as figures)")
+        D.warnings.append(f"{len(D.ocr_pages)} page(s) are scans with an OCR text layer; "
+                          "OCR errors in the source can carry into the translation.")
     nfig = sum(1 for b in D.blocks if b.kind == "figure")
     ntab = sum(1 for b in D.blocks if b.kind == "table")
     log(f"Extracted {len(D.blocks)} blocks, " + (f"{nfig} slides" if slides else f"{nfig} figures, {ntab} tables"))
@@ -858,12 +965,16 @@ def _split_block(lines: list[Line], r: pymupdf.Rect, body: float) -> list[list[L
     return paras
 
 
-def _reading_order(blocks: list[Block], W: float) -> list[Block]:
+def _reading_order(blocks: list[Block], W: float, info: dict | None = None) -> list[Block]:
     mid = W / 2
 
     def full(b):
+        # Full width = crosses the middle AND is either wide or centred. A column block whose
+        # box sticks out a little past the middle (common in OCR layers) is not full width.
         x0, _, x1, _ = b.bbox
-        return x0 < mid - 15 and x1 > mid + 15
+        if not (x0 < mid - 15 and x1 > mid + 15):
+            return False
+        return (x1 - x0) > 0.7 * W or abs((x0 + x1) / 2 - mid) < 0.1 * W
 
     def flush(band):
         left = sorted([b for b in band if (b.bbox[0] + b.bbox[2]) / 2 < mid], key=lambda b: b.bbox[1])
@@ -873,6 +984,8 @@ def _reading_order(blocks: list[Block], W: float) -> list[Block]:
     two_col = sum(1 for b in blocks if not full(b) and b.kind in ("para", "list")) >= 3 and \
         any((b.bbox[0] + b.bbox[2]) / 2 >= mid and not full(b) and b.kind == "para" for b in blocks)
     ordered = sorted(blocks, key=lambda b: (round(b.bbox[1]), b.bbox[0]))
+    if info is not None:
+        info["two_col"] = two_col
     if not two_col:
         return ordered
     out, band = [], []
@@ -884,6 +997,27 @@ def _reading_order(blocks: list[Block], W: float) -> list[Block]:
         else:
             band.append(b)
     return out + flush(band)
+
+
+def _join_drop_caps(items: list[Block]) -> list[Block]:
+    """A drop cap ("T" set large) followed by the rest of the word ("HE existence…") → one paragraph."""
+    out: list[Block] = []
+    skip = False
+    for i, b in enumerate(items):
+        if skip:
+            skip = False
+            continue
+        t = re.sub(r"[*\s]", "", b.text or "")
+        nxt = items[i + 1] if i + 1 < len(items) else None
+        if (b.kind in ("para", "heading") and len(t) == 1 and t.isupper() and nxt is not None
+                and nxt.kind in ("para", "list") and nxt.page == b.page
+                and re.match(r"^[*\s]*[A-Z]{1,3}\b|^[*\s]*[a-z]", nxt.text or "")):
+            nxt.text = t + re.sub(r"^[*\s]+", "", nxt.text)
+            out.append(nxt)
+            skip = True
+            continue
+        out.append(b)
+    return out
 
 
 def _stitch(items: list[Block]) -> list[Block]:

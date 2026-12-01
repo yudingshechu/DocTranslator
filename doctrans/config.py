@@ -89,7 +89,8 @@ class Settings:
     keep_references: bool = True      # reference list / bibliography stays in the original
     html_translation: bool = False    # also write <name>_译文.html
     html_bilingual: bool = False      # also write <name>_对照.html (original | translation)
-    html_page_layout: bool = True     # PDFs: HTML keeps each page's layout (else reading layout)
+    html_layout: str = "auto"         # PDFs: auto | page | reading  (auto: two-column papers and
+                                      # scans → reading layout; slides and single-column → page layout)
     term_pass: bool = True            # extract a document glossary before translating
     ocr_scanned: bool = True          # scanned pages → vision model transcription
     build_pdf: bool = True            # Markdown → LaTeX → PDF via xelatex

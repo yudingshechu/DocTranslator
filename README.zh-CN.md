@@ -37,7 +37,7 @@ DocTranslator 是一个在本机运行的小型应用，用于翻译 **PDF、EPU
 
 | | |
 |---|---|
-| **输入格式** | PDF（含文字层）、扫描版 PDF 页面（通过视觉模型）、EPUB、HTML/XHTML、Markdown、TXT |
+| **输入格式** | PDF（含文字层）、带 OCR 文字层的扫描版 PDF（JSTOR、图书馆扫描件）、无文字层的扫描页（通过视觉模型）、EPUB、HTML/XHTML、Markdown、TXT |
 | **全部内容都翻译** | 正文、标题、列表、引文、表格单元格、图表标题，以及**图片中的文字**（坐标轴标题、图例、标注） |
 | **图仍然是图** | PDF 中的矢量图：删除原文字，在相同位置以相同字号、颜色和角度排入译文。位图：OCR 识别文字后重绘。每张图下附“原文 → 译文”对照 |
 | **幻灯片** | 自动识别演示文稿式 PDF（横版页面、满是图表和文本框）：每页保留为图片，译文直接排入页面，图片下方再列出该页标题和主要文字，便于阅读和检索 |
@@ -47,7 +47,7 @@ DocTranslator 是一个在本机运行的小型应用，用于翻译 **PDF、EPU
 | **长文档、弱模型** | 文档被切成小段，每段单独调用一次模型。没有不断增长的对话历史，上下文窗口不会被占满 |
 | **稳健、可续跑** | 并行请求、自动重试、遗漏片段拆小重发；每段译文都会缓存，重新运行只为缺失部分付费 |
 | **两种版式** | A = 仅译文 · B = 原文段落后紧跟译文 |
-| **HTML 输出**（可选） | 译文 HTML 和/或中外对照 HTML。PDF 保留原版式：每页按原尺寸重建，译文作为可选中的文字放回原来的文本框，背景、图形和图表保持原样。EPUB/HTML/Markdown 生成整洁的阅读版式，对照版逐段并排 |
+| **HTML 输出**（可选） | 译文 HTML 和/或中外对照 HTML。论文、书籍、扫描件和含图表的报告采用整洁的阅读版式：段落按顺序排列，标题为章节条，每个图表和表格都以卡片形式出现，带标题（位置与原文一致）、译后图表（点击看大图）和图中文字列表；对照版逐段、逐图、逐表与原文并排。幻灯片保留原版式（原幻灯片 | 译后幻灯片） |
 | **PDF 输出** | Markdown → LaTeX（ctex）→ xelatex 生成 PDF，含译者说明框、表格、图片和图下对照 |
 | **兼容任意 OpenAI 接口，并支持 Claude** | 常用服务商有预设；模型名称随时可以手动输入，**List models** 可获取当前可用模型 |
 | **无需命令行** | 双击启动，桌面图标，浏览器界面，首次启动双语环境检查，内置帮助页 |
@@ -164,6 +164,9 @@ python3 app.py                                        # 打开 http://127.0.0.1:
   - 根据嵌入图片和矢量图形聚类找出图片，并把附近的标注一并纳入。图中的每段文字都成为一个*标签*，记录精确位置、字号、颜色、粗细和旋转角度。
   - 有框线的表格逐格读取。
   - 没有文字层的页面标记为*扫描页*。
+  - **带 OCR 文字层的扫描件**（JSTOR、图书馆下载、“可搜索 PDF”）通过整页图片上的不可见文字（渲染模式 3）识别。整页图片不再被当作图表，OCR 文字作为正文翻译。由于 OCR 逐行估计字号，程序按文本块统一字号、保持脚注完整，并识别与正文同字号的编号章节标题（如“2.1 Stalin as Dictator”）。
+  - 若图中文字是图片像素、上面只是一层不可见的 OCR 文字，则按照片方式擦除重绘，而不是叠加，译文与原文不会重叠。
+  - 首字下沉（“T” + “HE existence…”）会被合并；页眉页脚识别也涵盖每页重复的下载戳记（如“This content downloaded from … UTC”）及其上方的页码。
 - **幻灯片**（PDF layout 为 *Auto* 且多数页面为横版，或选择 *Slides*）：重排会破坏幻灯片，因此每页作为一张图片处理。
   - 页面上的所有文字都作为图上标签。先把同一句话被折行拆开的几行合并，保证整句翻译（只有当上一行写到文本框边缘、没有结束句子、且下一行不是新的项目符号或编号时才合并）。堆叠的类别名称、图例和表格单元格保持分开，译文仍对准各自的柱形或行。
   - 幻灯片标题（靠近顶部的最大文字）作为标题；项目符号、句子和注释另在图片下方以正文形式列出。
@@ -284,8 +287,8 @@ python3 app.py                                        # 打开 http://127.0.0.1:
 程序的下载列表还提供整个文件夹的 ZIP。
 
 **关于 HTML 文件**：统一采用报刊对照页的样式——红色强调条的页首（来源行、红色原文标题、译文标题）、可折叠的译者说明、栏头（*原文 | 译文*），然后逐段对照：左为原文，右为暖色底的译文；标题显示为通栏的章节条，访谈提问（加粗，或以“？”结尾的短段落）以红色斜体突出。支持浅色/深色模式，窄屏自动变为单栏。
-- *PDF 原版式*（默认）：每页保持原尺寸和设计。背景是原页面，只去掉了已翻译的文字（线条、颜色、图片、页码保留）。译文作为真正的文字放在原来的文本框中，并在浏览器里自动缩小字号直到放得下。翻译后的图表和幻灯片覆盖在原位置。对照版把原页面和译文页面左右并排。
-- *阅读版式*（EPUB、HTML、Markdown，或取消勾选 *HTML from PDFs: keep each page's layout* 的 PDF）：单栏整洁排版；对照版逐段、逐表、逐图左右并排。
+- *阅读版式*（除幻灯片外的默认版式——论文、双栏文章、扫描件、书籍、含图表的报告，以及 EPUB/HTML/Markdown）：单栏整洁排版；图表和表格以卡片形式出现在正文对应位置，标题按原文置于上方或下方，译后图表可点击查看大图，图中文字的“原文 → 译文”列表可展开，资料来源和注释以小字显示。对照版逐段、逐图、逐表与原文并排。
+- *原版式*（幻灯片的默认版式；其他 PDF 可在 *Advanced options → HTML layout for PDFs* 中选择）：每页保持原尺寸和设计。背景是原页面，只去掉了已翻译的文字（线条、颜色、图片、页码保留）；译文作为真正的文字放在原来的文本框中，并在浏览器里自动缩小字号直到放得下；翻译后的图表和幻灯片覆盖在原位置。对照版把原页面和译文页面左右并排。最适合幻灯片和单栏设计页面；双栏论文和扫描件用阅读版式更易读。
 - 窄屏上两栏会上下排列。HTML 文件引用旁边的 `images/` 和 `html_pages/` 文件夹，请保持文件夹完整（或分享 ZIP）。
 
 ---
@@ -303,7 +306,7 @@ python -m doctrans paper.pdf --estimate                                # 只估�
 python -m doctrans paper.pdf --preset "Mock (no API – test layout)"    # 免费试运行
 ```
 
-参数：`--preset --provider --base-url --api-key --model --vision-model --target --source --pages --layout {A,B} --glossary --instructions --concurrency --chunk-chars --out --no-figures --no-legend --no-tables --no-term-pass --no-pdf --no-brackets --no-academic-rules --translate-notes --translate-references --pdf-mode --html --html-bilingual --html-reflow --estimate`。详见 `python -m doctrans --help`。
+参数：`--preset --provider --base-url --api-key --model --vision-model --target --source --pages --layout {A,B} --glossary --instructions --concurrency --chunk-chars --out --no-figures --no-legend --no-tables --no-term-pass --no-pdf --no-brackets --no-academic-rules --translate-notes --translate-references --pdf-mode --html --html-bilingual --html-layout {auto,page,reading} --estimate`。详见 `python -m doctrans --help`。
 
 ---
 
@@ -333,7 +336,7 @@ python -m doctrans paper.pdf --preset "Mock (no API – test layout)"    # 免�
 
 - **幻灯片模式**保留了版式，但主要文字会出现两次（图片中和图片下方）。文字很密的幻灯片，图中译文字号会较小，请以图片下方的文字为准。幻灯片中照片或截图里的文字不翻译。版式类似幻灯片的竖版报告，可能需要手动选择 *PDF layout → Slides*。
 - **PDF 结构靠推断**：根据字体和位置判断结构。三栏及以上、侧栏、首字下沉、封面、杂志式排版等特殊版式可能顺序错乱或被误判为图片。请检查 `<文件名>_source.md`。
-- **扫描版 PDF** 需要支持图像的模型，质量取决于模型；整页没有本地 OCR。
+- **无文字层的扫描版 PDF** 需要支持图像的模型，质量取决于模型；整页没有本地 OCR。*带* OCR 文字层的扫描件按该文字层翻译，因此原文的 OCR 错误（错认的词、串栏）会带入译文；这类扫描件中的表格和图表仍是页面图片的一部分，不会翻译。
 - **数学公式**保留为提取出的文字，复杂公式不会重建为 LaTeX。
 - **文字密集的图片**：译文比原标签长很多时会缩小字号；图下对照始终给出完整译文。
 - **位图 OCR**：RapidOCR 对中英文识别最好，位图中的德文变音字母、重音字母可能识别错误（模型通常仍能理解）。PDF 矢量图不受影响。
@@ -342,7 +345,7 @@ python -m doctrans paper.pdf --preset "Mock (no API – test layout)"    # 免�
 - **机器翻译**：输出是供学者核对的初稿，不是可直接出版的译文。较弱的模型可能忽略括注或【译注】规范，或在不同分块之间译法不一。术语提取和术语表能减少、但无法完全消除这些问题。
 - **跨块上下文**只有约 300 字符的上文。跨块的代词或指代可能不如单次长请求译得好。
 - **限流**：GWDG 等服务商每分钟允许的请求很少，长书需要较长时间；请求会自动重试。
-- **HTML 原版式**把每段译文放回原来的文本框：译文明显比原文长时字号会缩小（最低约 45%）；跨页的段落按原比例在附近的标点处拆开。字体使用浏览器的无衬线字体，而不是 PDF 原字体。
+- **HTML 原版式**（幻灯片默认，其他 PDF 可手动选择）把每段译文放回原来的文本框：译文明显比原文长时字号会缩小（最低约 45%）；跨页的段落按原比例在附近的标点处拆开。字体使用浏览器的无衬线字体，而不是 PDF 原字体。
 - **格式**：暂不支持 DOCX、PPTX 和图片作为输入，请先转为 PDF 或 HTML。输出为 Markdown/PDF，不是 DOCX。
 - **平台**：启动脚本、桌面快捷方式和 *Open output folder* 仅适用于 Windows。macOS/Linux 请用 `python3 app.py` 启动。
 - **PDF 输出**需要带 `ctex` 的 TeX 发行版。中文字体来自操作系统（Windows：微软雅黑 / 宋体）。
@@ -389,6 +392,7 @@ DocTranslator/
 ├── assets/icon.ico
 ├── docs/                        启动脚本和程序帮助面板使用的双语文本
 ├── tools/make_package.py        生成分享用 zip
+├── tests/test_layouts.py        基于合成 PDF 的回归测试（无需 API）
 └── doctrans/                    翻译引擎（可脱离界面单独使用）
     ├── pipeline.py      流程编排：提取 → OCR/转写 → 收集 → 翻译 → 写出 → PDF
     ├── extract_pdf.py   PDF → 块（分栏、标题、注释、表格、图片及标签）
@@ -418,6 +422,7 @@ python -m doctrans sample.pdf --preset "Mock (no API – test layout)" --pages 1
 ```
 
 - **Mock** 服务商可以在没有 API 密钥、不花钱的情况下测试完整流程：提取、图片回填、分块、拼合和 PDF。
+- **回归测试**：`python tests/test_layouts.py`（或 `python -m pytest tests`）。每个测试为一种曾经出错的版式生成小型合成 PDF——带 OCR 层的扫描页、文本框越过页面中线的双栏、幻灯片、图中折行文字与图例/类别、首字下沉、模型异常回复、含 HTML 的完整流程——并检查结果。遇到新的出错文档类型时，请补充对应测试。
 - 每次运行都会写出 `<文件名>_source.md`（提取结果）和 `report.json`（请求、失败、警告），调试提取效果时先看这两个文件。
 - 添加服务商：在 [`config.py`](doctrans/config.py) 的 `PRESETS`（可选 `KEY_URLS`）中加一项即可。任何 OpenAI 兼容接口都无需改代码。
 

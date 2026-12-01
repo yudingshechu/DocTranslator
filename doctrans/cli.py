@@ -37,8 +37,9 @@ def main(argv=None):
     ap.add_argument("--html", action="store_true", help="also write an HTML translation")
     ap.add_argument("--html-bilingual", action="store_true",
                     help="also write a bilingual side-by-side HTML (original | translation)")
-    ap.add_argument("--html-reflow", action="store_true",
-                    help="PDF: HTML in reading layout instead of the page layout")
+    ap.add_argument("--html-layout", choices=["auto", "page", "reading"],
+                    help="PDF HTML: auto (two-column papers/scans → reading, slides/single column → page), "
+                         "page, or reading")
     ap.add_argument("--translate-references", action="store_true",
                     help="also translate the reference list / bibliography (default: keep original)")
     ap.add_argument("--estimate", action="store_true", help="only extract and estimate size")
@@ -63,7 +64,8 @@ def main(argv=None):
     s.keep_references = not a.translate_references
     s.html_translation = a.html or s.html_translation
     s.html_bilingual = a.html_bilingual or s.html_bilingual
-    s.html_page_layout = not a.html_reflow
+    if a.html_layout:
+        s.html_layout = a.html_layout
     s.academic_rules = not a.no_academic_rules
 
     for f in a.files:
