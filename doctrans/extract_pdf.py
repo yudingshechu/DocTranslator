@@ -560,6 +560,7 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
     for pno in pages:
         page = doc[pno]
         W, H = page.rect.width, page.rect.height
+        D.page_sizes[pno] = (W, H)
         pd = page.get_text("dict")
         _split_wide_lines(pd)
         tblocks = []          # (rect, lines)
@@ -630,7 +631,11 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
                                  re.sub(r"\s*\n\s*", " ", (c or ""))).replace("\xad", "").strip()
                           for c in r]
                          for r in rows]
-                regions.append({"rect": tr, "kind": "table", "rows": clean})
+                try:
+                    cells = [[tuple(c) if c else None for c in row.cells] for row in t.rows]
+                except Exception:
+                    cells = None
+                regions.append({"rect": tr, "kind": "table", "rows": clean, "cells": cells})
 
         # ---- figures: raster images + vector clusters
         cand = []
@@ -707,15 +712,21 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
                             ls = ls + ls2
                             used.add(j)
                             break
-                rg["caption"] = Block(kind="para", text=_styled_text(ls, True).replace("**", ""),
-                                      page=pno)
+                cr = pymupdf.Rect(ls[0].rect)
+                for l in ls[1:]:
+                    cr |= l.rect
+                cap = Block(kind="para", text=_styled_text(ls, True).replace("**", ""), page=pno,
+                            bbox=tuple(cr), size=ls[0].size, bold=all(l.bold for l in ls),
+                            color=ls[0].color)
+                cap.parts = [[pno, tuple(cr), len(cap.text)]]
+                rg["caption"] = cap
 
         # ---- build figure/table blocks
         for rg in regions:
             r = rg["rect"]
             if rg["kind"] == "table":
                 items.append(Block(kind="table", rows=rg["rows"], page=pno, caption=rg.get("caption"),
-                                   bbox=tuple(r)))
+                                   bbox=tuple(r), cell_boxes=rg.get("cells")))
                 for i, (br, _) in enumerate(tblocks):
                     if r.contains(pymupdf.Point((br.x0 + br.x1) / 2, (br.y0 + br.y1) / 2)):
                         used.add(i)
@@ -766,7 +777,9 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
                     heading_sizes[round(size * 2) / 2] += 1
                 elif (BULLET_RE.match(plain) or DASH_BULLET_RE.match(plain)) and len(para) <= 12:
                     kind = "list"
-                b = Block(kind=kind, text=text, page=pno, bbox=tuple(pr))
+                b = Block(kind=kind, text=text, page=pno, bbox=tuple(pr), size=size,
+                          bold=all(l.bold for l in para), color=para[0].color)
+                b.parts = [[pno, tuple(pr), len(text)]]
                 b.level = round(size * 2) / 2 if kind == "heading" else 0
                 b._small = size < body * 0.92  # type: ignore[attr-defined]
                 items.append(b)
@@ -889,6 +902,7 @@ def _stitch(items: list[Block]) -> list[Block]:
                     last_para.text = prev[:-1] + b.text.lstrip()
                 else:
                     last_para.text = prev + " " + b.text.lstrip()
+                last_para.parts += b.parts          # keep where each piece sits (page-layout HTML)
                 continue
         if b.kind == "para":
             last_para = b

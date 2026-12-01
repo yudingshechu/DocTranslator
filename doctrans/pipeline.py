@@ -267,6 +267,7 @@ def run(input_path: str, settings, log: Callable = print,
     first_h = next((b for b in D.blocks if b.kind == "heading" and b.zh), None)
     if first_h and re.sub(r"\W", "", first_h.text).lower() == re.sub(r"\W", "", D.title).lower():
         D.title_zh = first_h.zh  # type: ignore[attr-defined]
+        D._title_block = first_h  # type: ignore[attr-defined]   # still drawn on page 1 in page-layout HTML
         D.blocks.remove(first_h)
 
     if settings.bracket_terms and settings.target_lang in CJK_TARGETS:
@@ -303,9 +304,16 @@ def run(input_path: str, settings, log: Callable = print,
         pdf = build_pdf(md, log)
         if pdf:
             log(f"Wrote {pdf.name}")
+    htmls = []
+    if getattr(settings, "html_translation", False) or getattr(settings, "html_bilingual", False):
+        progress(0.97, "Writing HTML…")
+        from .html_out import write_html
+        htmls = write_html(D, settings, out_dir, md.name[: -len(md.suffix)].rsplit("_", 1)[0],
+                           llm.model, len(tr.failed), log)
     report = {
         "input": str(input_path), "output_dir": str(out_dir), "markdown": str(md),
         "source_markdown": str(src_md), "pdf": str(pdf) if pdf else None,
+        "html": [str(h) for h in htmls],
         "segments": len(segs), "failed_segments": len(tr.failed), "usage": llm.usage,
         "seconds": round(time.time() - t0, 1), "warnings": D.warnings,
     }

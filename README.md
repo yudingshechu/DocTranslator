@@ -47,6 +47,7 @@ It was written for translating academic texts into **Chinese** with an academic-
 | **Long documents, weak models** | The document is cut into pieces and the model is called once per piece. No growing chat history, so the context window never fills up |
 | **Robust and resumable** | Parallel requests, automatic retries, missing segments re-sent in smaller requests, and every finished passage cached: re-running only pays for what is missing |
 | **Two layouts** | A = translation only · B = original paragraph followed by its translation |
+| **HTML outputs** (optional) | A translated HTML and/or a bilingual side-by-side HTML. For PDFs the page layout is kept: each page is rebuilt with the translation as real, selectable text in the original boxes, over the page's own background, graphics and figures. EPUB/HTML/Markdown get a clean reading layout with paragraph-aligned columns |
 | **PDF output** | Markdown → LaTeX (ctex) → PDF via xelatex, with a 译者说明 box, tables, figures and figure legends |
 | **Any OpenAI-compatible API, plus Claude** | Presets for common providers. Model names can always be typed by hand; **List models** fetches the current ones |
 | **No command line needed** | Double-click to start, a desktop icon, a browser UI, a bilingual first-start check and a built-in help page |
@@ -112,6 +113,7 @@ Other controls:
 | **Translate into** | Target language (简体中文, 繁體中文, English, 日本語, Deutsch, Français, or type another) |
 | **Layout** | A = translation only · B = original + translation, paragraph by paragraph |
 | **PDF pages** | Translate a page range only, e.g. `1-10, 15` |
+| **Also make an HTML translation / a bilingual HTML** | Extra outputs that open in any browser (see [Output files](#output-files)). **Open HTML** opens them after a run |
 | **PDF layout** (Advanced) | *Auto* (default): landscape decks → slides, everything else → document. *Document*: text is re-flowed, figures translated in place. *Slides*: every page kept as a translated picture plus its text |
 | **Advanced options** | PDF layout, base URL, vision model, Claude effort, source language, parallel requests, characters per request, academic rules on/off, figure/table/footnote switches, reference list on/off, term pass, PDF on/off, glossary file, extra instructions, output folder |
 | **📖 Help / 使用说明** | Shows the bilingual guide at any time |
@@ -270,6 +272,9 @@ By default every document gets its own folder `outputs/<name>_translated/`:
 ├── <name>_译文.pdf       typeset PDF (if xelatex is available)
 ├── <name>_译文.tex       LaTeX source of the PDF
 ├── <name>_source.md      the extracted source text – check this when something looks wrong
+├── <name>_译文.html       HTML translation (optional)
+├── <name>_对照.html       bilingual HTML: original | translation (optional)
+├── html_pages/           page backgrounds for the HTML files (PDF page layout)
 ├── images/               translated figures + untouched originals (*_orig.png)
 ├── terms.json            document glossary from the term pass (editable)
 ├── report.json           tokens used, number of requests, failures, warnings, duration
@@ -277,6 +282,11 @@ By default every document gets its own folder `outputs/<name>_translated/`:
 ```
 
 The download list in the app also offers a ZIP of the whole folder.
+
+**About the HTML files.** They share one look, modelled on newspaper-style comparison pages: a header with a red accent bar (source line, original title in red, translated title), a collapsible translator's note, a column header (*Original | Translation*), then paragraph pairs – original on the left, translation on a warm background on the right – with headings as full-width section bands and interview questions (bold, or short paragraphs ending in “?”) in red italics. Light and dark mode; one column on narrow screens.
+- *PDF, page layout* (default): every page keeps its real size and design. Its background is the original page with only the translated text removed (lines, colours, images, page numbers stay). The translation sits in the same boxes as real text and is shrunk in the browser until it fits. Translated figures and slides are laid over their area. The bilingual file shows the original page and the translated page next to each other.
+- *Reading layout* (EPUB, HTML, Markdown, or a PDF with *HTML from PDFs: keep each page's layout* unticked): one clean column; the bilingual file pairs every paragraph, table and figure with its translation row by row.
+- On narrow screens the two columns stack. The HTML files use the `images/` and `html_pages/` folders next to them, so keep the folder together (or share the ZIP).
 
 ---
 
@@ -293,7 +303,7 @@ python -m doctrans paper.pdf --estimate                                # size on
 python -m doctrans paper.pdf --preset "Mock (no API – test layout)"    # free dry run
 ```
 
-Options: `--preset --provider --base-url --api-key --model --vision-model --target --source --pages --layout {A,B} --glossary --instructions --concurrency --chunk-chars --out --no-figures --no-legend --no-tables --no-term-pass --no-pdf --no-brackets --no-academic-rules --translate-notes --translate-references --pdf-mode --estimate`. See `python -m doctrans --help`.
+Options: `--preset --provider --base-url --api-key --model --vision-model --target --source --pages --layout {A,B} --glossary --instructions --concurrency --chunk-chars --out --no-figures --no-legend --no-tables --no-term-pass --no-pdf --no-brackets --no-academic-rules --translate-notes --translate-references --pdf-mode --html --html-bilingual --html-reflow --estimate`. See `python -m doctrans --help`.
 
 ---
 
@@ -332,6 +342,7 @@ Options: `--preset --provider --base-url --api-key --model --vision-model --targ
 - **Machine translation**: the output is a draft for a scholar to check, not a publishable translation. Weak models may ignore the bracket or 【译注】 conventions, or translate inconsistently across pieces. The term pass and glossary reduce this but do not remove it.
 - **Cross-piece context** is limited to about 300 characters of preceding text. Pronouns or references that span pieces can be translated less well than in a single long request.
 - **Rate limits**: providers such as GWDG allow few requests per minute. Long books then take time. Requests are retried automatically.
+- **HTML page layout** places each paragraph back into its original box: if a translation is much longer than the source the font shrinks (down to about 45 %), and paragraphs that continued on the next page are split at a punctuation mark close to the original proportion. Fonts are the browser's sans-serif, not the PDF's own fonts.
 - **Formats**: DOCX, PPTX and images as input are not supported yet; convert to PDF or HTML first. Output is Markdown/PDF, not DOCX.
 - **Platform**: the launcher, shortcut and *Open output folder* are Windows-only. On macOS/Linux start with `python3 app.py`.
 - **PDF output** needs a TeX distribution with `ctex`. CJK fonts come from the operating system (Windows: Microsoft YaHei / SimSun).

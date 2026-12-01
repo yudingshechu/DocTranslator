@@ -47,6 +47,7 @@ DocTranslator 是一个在本机运行的小型应用，用于翻译 **PDF、EPU
 | **长文档、弱模型** | 文档被切成小段，每段单独调用一次模型。没有不断增长的对话历史，上下文窗口不会被占满 |
 | **稳健、可续跑** | 并行请求、自动重试、遗漏片段拆小重发；每段译文都会缓存，重新运行只为缺失部分付费 |
 | **两种版式** | A = 仅译文 · B = 原文段落后紧跟译文 |
+| **HTML 输出**（可选） | 译文 HTML 和/或中外对照 HTML。PDF 保留原版式：每页按原尺寸重建，译文作为可选中的文字放回原来的文本框，背景、图形和图表保持原样。EPUB/HTML/Markdown 生成整洁的阅读版式，对照版逐段并排 |
 | **PDF 输出** | Markdown → LaTeX（ctex）→ xelatex 生成 PDF，含译者说明框、表格、图片和图下对照 |
 | **兼容任意 OpenAI 接口，并支持 Claude** | 常用服务商有预设；模型名称随时可以手动输入，**List models** 可获取当前可用模型 |
 | **无需命令行** | 双击启动，桌面图标，浏览器界面，首次启动双语环境检查，内置帮助页 |
@@ -112,6 +113,7 @@ python3 app.py                                        # 打开 http://127.0.0.1:
 | **Translate into** | 目标语言（简体中文、繁體中文、English、日本語、Deutsch、Français，或输入其他语言） |
 | **Layout** | A = 仅译文 · B = 原文 + 译文，逐段对照 |
 | **PDF pages** | 只翻译指定页码，例如 `1-10, 15` |
+| **Also make an HTML translation / a bilingual HTML** | 额外生成可在任意浏览器打开的 HTML（见[输出文件](#输出文件)）。翻译完成后点 **Open HTML** 打开 |
 | **PDF layout**（高级选项） | *Auto*（默认）：横版演示文稿按幻灯片处理，其他按文档处理。*Document*：重排正文，图表原位翻译。*Slides*：每页保留为译后图片并附文字 |
 | **Advanced options** | PDF 版式、Base URL、视觉模型、Claude effort、源语言、并行请求数、每次请求字符数、学术规则开关、图片/表格/脚注开关、参考文献开关、术语提取、PDF 开关、术语表文件、额外翻译要求、输出文件夹 |
 | **📖 Help / 使用说明** | 随时查看中英文说明 |
@@ -270,6 +272,9 @@ python3 app.py                                        # 打开 http://127.0.0.1:
 ├── <文件名>_译文.pdf      排版好的 PDF（需要 xelatex）
 ├── <文件名>_译文.tex      PDF 的 LaTeX 源文件
 ├── <文件名>_source.md     提取出的原文——结果有问题时先查看它
+├── <文件名>_译文.html      HTML 译文（可选）
+├── <文件名>_对照.html      中外对照 HTML：原文 | 译文（可选）
+├── html_pages/            HTML 使用的页面背景图（PDF 原版式）
 ├── images/                翻译后的图片 + 未改动的原图（*_orig.png）
 ├── terms.json             术语提取得到的文档术语表（可编辑）
 ├── report.json            token 用量、请求次数、失败数、警告、耗时
@@ -277,6 +282,11 @@ python3 app.py                                        # 打开 http://127.0.0.1:
 ```
 
 程序的下载列表还提供整个文件夹的 ZIP。
+
+**关于 HTML 文件**：统一采用报刊对照页的样式——红色强调条的页首（来源行、红色原文标题、译文标题）、可折叠的译者说明、栏头（*原文 | 译文*），然后逐段对照：左为原文，右为暖色底的译文；标题显示为通栏的章节条，访谈提问（加粗，或以“？”结尾的短段落）以红色斜体突出。支持浅色/深色模式，窄屏自动变为单栏。
+- *PDF 原版式*（默认）：每页保持原尺寸和设计。背景是原页面，只去掉了已翻译的文字（线条、颜色、图片、页码保留）。译文作为真正的文字放在原来的文本框中，并在浏览器里自动缩小字号直到放得下。翻译后的图表和幻灯片覆盖在原位置。对照版把原页面和译文页面左右并排。
+- *阅读版式*（EPUB、HTML、Markdown，或取消勾选 *HTML from PDFs: keep each page's layout* 的 PDF）：单栏整洁排版；对照版逐段、逐表、逐图左右并排。
+- 窄屏上两栏会上下排列。HTML 文件引用旁边的 `images/` 和 `html_pages/` 文件夹，请保持文件夹完整（或分享 ZIP）。
 
 ---
 
@@ -293,7 +303,7 @@ python -m doctrans paper.pdf --estimate                                # 只估�
 python -m doctrans paper.pdf --preset "Mock (no API – test layout)"    # 免费试运行
 ```
 
-参数：`--preset --provider --base-url --api-key --model --vision-model --target --source --pages --layout {A,B} --glossary --instructions --concurrency --chunk-chars --out --no-figures --no-legend --no-tables --no-term-pass --no-pdf --no-brackets --no-academic-rules --translate-notes --translate-references --pdf-mode --estimate`。详见 `python -m doctrans --help`。
+参数：`--preset --provider --base-url --api-key --model --vision-model --target --source --pages --layout {A,B} --glossary --instructions --concurrency --chunk-chars --out --no-figures --no-legend --no-tables --no-term-pass --no-pdf --no-brackets --no-academic-rules --translate-notes --translate-references --pdf-mode --html --html-bilingual --html-reflow --estimate`。详见 `python -m doctrans --help`。
 
 ---
 
@@ -332,6 +342,7 @@ python -m doctrans paper.pdf --preset "Mock (no API – test layout)"    # 免�
 - **机器翻译**：输出是供学者核对的初稿，不是可直接出版的译文。较弱的模型可能忽略括注或【译注】规范，或在不同分块之间译法不一。术语提取和术语表能减少、但无法完全消除这些问题。
 - **跨块上下文**只有约 300 字符的上文。跨块的代词或指代可能不如单次长请求译得好。
 - **限流**：GWDG 等服务商每分钟允许的请求很少，长书需要较长时间；请求会自动重试。
+- **HTML 原版式**把每段译文放回原来的文本框：译文明显比原文长时字号会缩小（最低约 45%）；跨页的段落按原比例在附近的标点处拆开。字体使用浏览器的无衬线字体，而不是 PDF 原字体。
 - **格式**：暂不支持 DOCX、PPTX 和图片作为输入，请先转为 PDF 或 HTML。输出为 Markdown/PDF，不是 DOCX。
 - **平台**：启动脚本、桌面快捷方式和 *Open output folder* 仅适用于 Windows。macOS/Linux 请用 `python3 app.py` 启动。
 - **PDF 输出**需要带 `ctex` 的 TeX 发行版。中文字体来自操作系统（Windows：微软雅黑 / 宋体）。

@@ -19,6 +19,7 @@
 
 - **Estimate size (free)**：在花钱之前查看文档的文字量。
 - **Mock (no API – test layout)**：免费试用全部流程的测试服务商。
+- **Also make an HTML translation / a bilingual HTML**：额外生成可在浏览器打开的文件；PDF 保留原版式，对照版左右并排显示原文和译文。点 **Open HTML** 打开。
 - **PDF layout**（高级选项）：*Auto* 会把横版演示文稿当作幻灯片处理——每页保留为图片、译文排入其中，并在下方列出文字。可手动改为 *Document* 或 *Slides*。
 - **Advanced options**：并行请求数、每次请求字符数、术语表、脚注、参考文献（默认保留原文）、PDF 开关、额外翻译要求。
 - **Quit DocTranslator**：关闭程序。只关闭标签页时，程序仍在后台运行。

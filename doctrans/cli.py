@@ -34,6 +34,11 @@ def main(argv=None):
     for flag in ("figures", "legend", "tables", "term-pass", "pdf", "brackets"):
         ap.add_argument(f"--no-{flag}", action="store_true")
     ap.add_argument("--translate-notes", action="store_true")
+    ap.add_argument("--html", action="store_true", help="also write an HTML translation")
+    ap.add_argument("--html-bilingual", action="store_true",
+                    help="also write a bilingual side-by-side HTML (original | translation)")
+    ap.add_argument("--html-reflow", action="store_true",
+                    help="PDF: HTML in reading layout instead of the page layout")
     ap.add_argument("--translate-references", action="store_true",
                     help="also translate the reference list / bibliography (default: keep original)")
     ap.add_argument("--estimate", action="store_true", help="only extract and estimate size")
@@ -56,6 +61,9 @@ def main(argv=None):
     s.bracket_terms = not a.no_brackets
     s.translate_notes = a.translate_notes
     s.keep_references = not a.translate_references
+    s.html_translation = a.html or s.html_translation
+    s.html_bilingual = a.html_bilingual or s.html_bilingual
+    s.html_page_layout = not a.html_reflow
     s.academic_rules = not a.no_academic_rules
 
     for f in a.files:
@@ -70,7 +78,7 @@ def main(argv=None):
                 print(f"[{frac * 100:5.1f}%] {msg}", file=sys.stderr)
 
         rep = run(f, s, log=print, progress=prog)
-        print(json.dumps({k: rep[k] for k in ("markdown", "pdf", "failed_segments", "usage")},
+        print(json.dumps({k: rep[k] for k in ("markdown", "pdf", "html", "failed_segments", "usage")},
                          ensure_ascii=False, indent=2))
 
 

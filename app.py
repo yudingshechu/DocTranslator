@@ -53,7 +53,8 @@ HAS_XELATEX = bool(shutil.which("xelatex"))
 FIELDS = ["preset", "api_key", "model", "target_lang", "layout", "pages",
           "base_url", "vision_model", "effort", "source_lang",
           "bracket_terms", "translate_figures", "figure_legend", "translate_tables", "translate_notes",
-          "term_pass", "ocr_scanned", "build_pdf", "keep_references", "glossary_path", "extra_instructions",
+          "term_pass", "ocr_scanned", "build_pdf", "keep_references", "html_translation", "html_bilingual",
+          "html_page_layout", "glossary_path", "extra_instructions",
           "concurrency", "batch_chars", "academic_rules", "pdf_mode", "output_dir"]
 
 
@@ -285,6 +286,17 @@ def do_open_folder(last_dir):
     return f"Opened {target}"
 
 
+def do_open_html(last_dir):
+    d = Path(last_dir) if last_dir and Path(last_dir).exists() else None
+    pages = sorted(d.glob("*.html")) if d else []
+    if not pages:
+        return ("No HTML yet: tick *Also make an HTML translation* or *Also make a bilingual HTML* "
+                "and translate (or translate again – finished passages are reused for free).")
+    for p in pages:
+        os.startfile(str(p))
+    return "Opened " + ", ".join(p.name for p in pages)
+
+
 def do_quit():
     # Exit a moment later so this request can finish; the page itself was already replaced (QUIT_JS).
     threading.Timer(1.5, lambda: os._exit(0)).start()
@@ -349,6 +361,11 @@ with gr.Blocks(title="DocTranslator", analytics_enabled=False) as demo:
                 layout = gr.Radio(["A", "B"], value=S0.layout, label="Layout",
                                   info="A = translation only · B = original + translation")
             pages = gr.Textbox(label="PDF pages (blank = all)", value="", placeholder="e.g. 1-10, 15")
+            with gr.Row():
+                html_translation = gr.Checkbox(S0.html_translation, label="Also make an HTML translation",
+                                               info="Opens in any browser; PDFs keep their page layout.")
+                html_bilingual = gr.Checkbox(S0.html_bilingual, label="Also make a bilingual HTML",
+                                             info="Original and translation side by side.")
         with gr.Column(scale=1):
             gr.Markdown("### 2 · Provider", elem_classes="step")
             preset = gr.Dropdown(list(PRESETS), value=S0.preset, label="AI provider")
@@ -400,6 +417,9 @@ with gr.Blocks(title="DocTranslator", analytics_enabled=False) as demo:
                 translate_notes = gr.Checkbox(S0.translate_notes, label="Translate footnotes / endnotes")
                 keep_references = gr.Checkbox(S0.keep_references,
                                               label="Keep reference list / bibliography in the original")
+                html_page_layout = gr.Checkbox(S0.html_page_layout,
+                                               label="HTML from PDFs: keep each page's layout "
+                                                     "(untick for a plain reading layout)")
                 term_pass = gr.Checkbox(S0.term_pass, label="Build a term list first (more consistent terms)")
                 ocr_scanned = gr.Checkbox(S0.ocr_scanned, label="Transcribe scanned pages with vision model")
                 build_pdf = gr.Checkbox(S0.build_pdf and HAS_XELATEX, interactive=HAS_XELATEX,
@@ -419,6 +439,7 @@ with gr.Blocks(title="DocTranslator", analytics_enabled=False) as demo:
         est_btn = gr.Button("Estimate size (free)")
         go_btn = gr.Button("Translate", variant="primary", scale=2)
         open_btn = gr.Button("Open output folder")
+        html_btn = gr.Button("Open HTML")
     est_out = gr.Markdown()
     log_box = gr.Textbox(label="Progress", lines=12, max_lines=30, autoscroll=True)
     files_out = gr.File(label="Results (click to download)", file_count="multiple")
@@ -433,7 +454,8 @@ with gr.Blocks(title="DocTranslator", analytics_enabled=False) as demo:
 
     comps = [preset, api_key, model, target_lang, layout, pages, base_url, vision_model, effort, source_lang,
              bracket_terms, translate_figures, figure_legend, translate_tables, translate_notes, term_pass,
-             ocr_scanned, build_pdf, keep_references, glossary_path, extra_instructions, concurrency, batch_chars,
+             ocr_scanned, build_pdf, keep_references, html_translation, html_bilingual, html_page_layout,
+             glossary_path, extra_instructions, concurrency, batch_chars,
              academic_rules, pdf_mode, output_dir]
     assert len(comps) == len(FIELDS)
     preset.change(on_preset, [preset, prev_preset] + comps,
@@ -444,6 +466,7 @@ with gr.Blocks(title="DocTranslator", analytics_enabled=False) as demo:
     est_btn.click(do_estimate, [uploads, local_path] + comps, est_out)
     go_btn.click(do_translate, [uploads, local_path] + comps, [log_box, files_out, last_dir, preview])
     open_btn.click(do_open_folder, last_dir, est_out)
+    html_btn.click(do_open_html, last_dir, est_out)
     quit_btn.click(do_quit, None, None, js=QUIT_JS)
     help_btn.click(lambda o: (gr.update(visible=not o), not o, gr.update(value=HELP_LABEL if o else HELP_HIDE)),
                    help_open, [help_box, help_open, help_btn])

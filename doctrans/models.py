@@ -55,6 +55,12 @@ class Block:
     figure: Optional[Figure] = None
     image_path: Optional[str] = None             # scanned page render
     bbox: Optional[tuple[float, float, float, float]] = None  # used during PDF ordering
+    # Page-layout HTML (PDF only): where the text sits on the page and how it looks.
+    size: float = 0.0                             # font size in pt
+    bold: bool = False
+    color: int = 0
+    parts: list = field(default_factory=list)     # [[page, bbox, n_chars], …] (paragraphs may span pages)
+    cell_boxes: Optional[list] = None             # table: bbox per cell (or None), aligned with rows
 
 
 @dataclass
@@ -64,3 +70,4 @@ class Document:
     blocks: list[Block] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     source_format: str = ""
+    page_sizes: dict = field(default_factory=dict)   # PDF: page index -> (width, height) in pt

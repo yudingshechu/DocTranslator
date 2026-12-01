@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 – 2026-12-01
+
+**HTML outputs**
+- New options *Also make an HTML translation* and *Also make a bilingual HTML* (CLI: `--html`, `--html-bilingual`); **Open HTML** button.
+- PDFs keep their page layout: each page is rebuilt from its own background (only the translated text removed by a text-only redaction) with the translation as selectable text in the original boxes, fitted by the browser; translated figures and slides are laid over their area; table cells are placed cell by cell. Bilingual: original page | translated page.
+- EPUB/HTML/Markdown – or PDFs with *HTML from PDFs: keep each page's layout* unticked (`--html-reflow`) – get a reading layout; bilingual pairs every block row by row.
+- Styled like the project's hand-made comparison pages (Handelsblatt): red-accent header with source line and both titles, collapsible translator's note, *Original | Translation* column header, paragraph pairs with the translation on a warm background, headings as section bands, interview questions in red italics. Light/dark aware, one column on narrow screens.
+- PDF extraction now records position, font size, weight and colour of every text block (and table cell boxes) for this.
+
+
 ## 0.2.0 – 2026-11-30
 
 **Slide decks and presentation-style PDFs**
