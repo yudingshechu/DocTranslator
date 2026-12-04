@@ -31,22 +31,23 @@ from .writer import translators_note
 ZOOM = 2.0          # background images: 2 px per pt (sharp on high-DPI screens)
 
 CSS = """
-:root{--bg:#fff;--text:#1a1a1a;--bg-zh:#f7f6f3;--border:#e0ddd8;--accent:#c8102e;--hdr:#f4f3f0;--sec:#edece8;--q:#666;
-      --shadow:rgba(0,0,0,.18)}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#1b1b1b;--text:#e8e5e0;--bg-zh:#222120;
-      --border:#3a3835;--accent:#e8485a;--hdr:#252422;--sec:#2a2927;--q:#999;--shadow:rgba(0,0,0,.6)}}
-:root[data-theme=dark]{--bg:#1b1b1b;--text:#e8e5e0;--bg-zh:#222120;--border:#3a3835;--accent:#e8485a;--hdr:#252422;
-      --sec:#2a2927;--q:#999;--shadow:rgba(0,0,0,.6)}
+:root{--bg:#fff;--text:#1a1a1a;--bg-zh:#f5f7fb;--border:#dfe3ea;--accent:#1d4ed8;--hdr:#f2f5fa;--sec:#eaf0fb;--q:#5b6472;
+      --shadow:rgba(0,0,0,.18);--fs:17px}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#16181d;--text:#e6e8ec;--bg-zh:#1e222a;
+      --border:#343a46;--accent:#7aa7ff;--hdr:#1c2029;--sec:#1f2738;--q:#9aa3b2;--shadow:rgba(0,0,0,.6)}}
+:root[data-theme=dark]{--bg:#16181d;--text:#e6e8ec;--bg-zh:#1e222a;--border:#343a46;--accent:#7aa7ff;--hdr:#1c2029;
+      --sec:#1f2738;--q:#9aa3b2;--shadow:rgba(0,0,0,.6)}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:Georgia,"Noto Serif SC","Songti SC","SimSun",serif;font-size:15px;line-height:1.7;color:var(--text);
+html{font-size:var(--fs)}
+body{font-family:Georgia,"Noto Serif SC","Songti SC","SimSun",serif;font-size:1rem;line-height:1.8;color:var(--text);
      background:var(--bg);padding:1rem 1rem 4rem}
-.wrap{max-width:1420px;margin:0 auto}
-.wrap.narrow{max-width:900px}
+.wrap{max-width:1560px;margin:0 auto}
+.wrap.narrow{max-width:1000px}
 header.header{border-left:4px solid var(--accent);background:var(--hdr);padding:1.2rem 1.5rem;margin-bottom:1rem;
      border-radius:0 4px 4px 0}
 .source{font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:var(--q);margin-bottom:.4rem}
-.title-src{font-size:1.45rem;font-weight:700;line-height:1.3;color:var(--accent);margin-bottom:.3rem}
-.title-tgt{font-size:1.3rem;font-weight:700;line-height:1.3;margin-bottom:.5rem}
+.title-src{font-size:1.65rem;font-weight:700;line-height:1.3;color:var(--accent);margin-bottom:.35rem}
+.title-tgt{font-size:1.5rem;font-weight:700;line-height:1.35;color:var(--accent);opacity:.85;margin-bottom:.5rem}
 .meta{font-size:.82rem;color:var(--q)}
 details.tnote{background:var(--sec);border-left:3px solid var(--accent);padding:.7rem 1.2rem;margin-bottom:1rem;
      border-radius:0 3px 3px 0;font-size:.88rem}
@@ -54,21 +55,33 @@ details.tnote summary{cursor:pointer;font-weight:700;color:var(--accent)}
 details.tnote ol{margin:.5rem 0 0 1.3rem}
 .cols-hdr{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;padding:.4rem 1.5rem;background:var(--hdr);
      font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--q)}
+/* ---- toolbar: view + text size ---- */
+.tools{position:sticky;top:0;z-index:30;display:flex;gap:.4rem;justify-content:flex-end;flex-wrap:wrap;
+       padding:.35rem 0;background:var(--bg)}
+.tools button{font:inherit;font-size:13px;border:1px solid var(--border);background:var(--hdr);color:var(--text);
+       border-radius:4px;padding:.2rem .6rem;cursor:pointer}
+.tools button.on{border-color:var(--accent);color:var(--accent);font-weight:700}
+body[data-view=tgt] .pair .src,body[data-view=src] .pair .tgt,
+body[data-view=tgt] .cols-hdr>div:first-child,body[data-view=src] .cols-hdr>div:last-child{display:none}
+body[data-view=tgt] .pair,body[data-view=src] .pair,body[data-view=tgt] .cols-hdr,body[data-view=src] .cols-hdr{
+       grid-template-columns:1fr;max-width:1000px;margin-left:auto;margin-right:auto}
+body[data-view=src] .sub .tgt-sub,body[data-view=src] .sub-num .tgt-sub{display:none}
 /* ---- reading layout: pairs ---- */
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;padding:.9rem 1.5rem;border-bottom:1px solid var(--border)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:2rem;padding:1.1rem 1.5rem;border-bottom:1px solid var(--border)}
 .pair:hover{background:var(--sec)}
 .pair.one{grid-template-columns:1fr}
-.src,.tgt{padding:.4rem .7rem;font-size:.95rem;min-width:0}
+.src,.tgt{padding:.55rem .85rem;font-size:1rem;min-width:0}
+.src{color:var(--text);opacity:.9}
 .tgt{background:var(--bg-zh);border-radius:3px}
-.pair.one .tgt{background:transparent;padding:.2rem 0;font-size:1rem}
-.sub{font-weight:700;font-size:1.02rem;padding:.8rem 1.5rem;background:var(--sec);border-left:3px solid var(--accent);
+.pair.one .tgt{background:transparent;padding:.2rem 0;font-size:1.05rem}
+.sub{font-weight:700;font-size:1.12rem;padding:.8rem 1.5rem;background:var(--sec);border-left:3px solid var(--accent);
      margin-top:.6rem;color:var(--accent)}
-.sub .tgt-sub{font-weight:400;color:var(--q);font-size:.9rem;margin-top:.15rem}
-.sub-num{font-size:.9rem;font-weight:700;padding:.5rem 1.5rem;background:var(--hdr);border-left:3px solid var(--border);
+.sub .tgt-sub{font-weight:700;color:var(--text);font-size:1.02rem;margin-top:.2rem}
+.sub-num{font-size:1rem;font-weight:700;padding:.5rem 1.5rem;background:var(--hdr);border-left:3px solid var(--border);
      margin-top:.3rem}
-.sub-num .tgt-sub{font-weight:400;color:var(--q);font-size:.85rem}
+.sub-num .tgt-sub{font-weight:700;color:var(--q);font-size:.95rem}
 .q-pair .src,.q-pair .tgt{font-weight:600;font-style:italic;color:var(--accent)}
-.note .src,.note .tgt{font-size:.82rem;color:var(--q)}
+.note .src,.note .tgt{font-size:.86rem;color:var(--q)}
 .pair ul{margin-left:1.2rem}
 .pair img{max-width:100%;height:auto;display:block;margin:.2rem auto;border-radius:3px}
 .cap{font-weight:700;font-size:.9rem;margin:.3rem 0}
@@ -77,6 +90,8 @@ figure.card a{display:block;max-width:100%}
 figure.card img{max-width:100%;height:auto;display:block;margin:.3rem auto;cursor:zoom-in}
 figure.card .cap{color:var(--accent);font-size:.88rem}
 .fignote{font-size:.78rem;color:var(--q);margin-top:.2rem}
+.eq{text-align:center;overflow-x:auto}
+.eq img{display:inline-block;height:auto;background:#fff;padding:2px 4px;border-radius:2px}
 .pair.one figure.card{max-width:100%}
 .tbl{overflow-x:auto}
 .tbl table{border-collapse:collapse;width:100%;font-size:.85rem;font-family:system-ui,"Microsoft YaHei",sans-serif}
@@ -195,12 +210,45 @@ def _cols(s) -> str:
     return f'<div class="cols-hdr"><div>{_e(L["src"])}</div><div>{_e(L["tgt"])}</div></div>'
 
 
-def _shell(title: str, body: str, lang: str, page_mode: bool, narrow: bool = False) -> str:
+TOOLS_JS = """
+<script>
+(function(){
+  var KEY='doctrans-html-prefs', p={};
+  try { p = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch(e) {}
+  var fs = p.fs || 17, view = p.view || 'both';
+  function apply(){
+    document.documentElement.style.setProperty('--fs', fs + 'px');
+    document.body.dataset.view = view;
+    document.querySelectorAll('.tools [data-view]').forEach(function(b){ b.classList.toggle('on', b.dataset.view === view); });
+    try { localStorage.setItem(KEY, JSON.stringify({fs: fs, view: view})); } catch(e) {}
+  }
+  document.querySelectorAll('.tools [data-view]').forEach(function(b){
+    b.addEventListener('click', function(){ view = b.dataset.view; apply(); }); });
+  document.querySelectorAll('.tools [data-fs]').forEach(function(b){
+    b.addEventListener('click', function(){ fs = Math.max(13, Math.min(26, fs + Number(b.dataset.fs))); apply(); }); });
+  apply();
+})();
+</script>
+"""
+
+
+def _tools(lang: str, bilingual: bool) -> str:
+    zh = lang.startswith("zh") or lang == "ja"
+    btn = []
+    if bilingual:
+        for v, a, b in (("both", "对照", "Both"), ("tgt", "仅译文", "Translation"), ("src", "仅原文", "Original")):
+            btn.append(f'<button data-view="{v}">{a if zh else b}</button>')
+    btn.append('<button data-fs="-1" title="smaller text">A−</button>')
+    btn.append('<button data-fs="1" title="larger text">A+</button>')
+    return '<div class="tools">' + "".join(btn) + "</div>"
+
+
+def _shell(title: str, body: str, lang: str, page_mode: bool, narrow: bool = False, bilingual: bool = False) -> str:
     return (f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width, initial-scale=1">'
             f"<title>{_e(title)}</title><style>{CSS}</style></head><body>"
-            f'<div class="wrap{" narrow" if narrow else ""}">{body}</div>'
-            f"{FIT_JS if page_mode else ''}</body></html>")
+            f'<div class="wrap{" narrow" if narrow else ""}">{"" if page_mode else _tools(lang, bilingual)}{body}</div>'
+            f"{FIT_JS if page_mode else TOOLS_JS}</body></html>")
 
 
 def _lang(s) -> str:
@@ -440,6 +488,11 @@ def _content(b, tgt: bool, s) -> str:
         cap = f'<figcaption class="cap">{_inline(T(b.caption))}</figcaption>' if b.caption else ""
         rows = b.zh_rows if (tgt and b.zh_rows) else b.rows
         return f'<figure class="card">{cap}{_table_html(rows or [])}</figure>'
+    if k == "figure" and b.figure and getattr(b.figure, "equation", False):
+        f = b.figure
+        w = (f.rect[2] - f.rect[0]) * 4 / 3 * 1.25 if f.rect else 360   # a bit larger than print size
+        return (f'<div class="eq"><img src="{f.orig_path}" alt="equation" '
+                f'style="width:{w:.0f}px;max-width:100%"></div>')
     if k == "figure" and b.figure:
         f = b.figure
         path = (f.out_path or f.orig_path) if tgt else f.orig_path
@@ -516,7 +569,7 @@ def reflow_html(D, s, model: str, failed: int, bilingual: bool) -> str:
         rows += _rows_for(b, s, bilingual)
     body = re.sub(r"</ul></div></div><div class=\"pair one\"><div class=\"tgt\"><ul>", "", "".join(rows))
     title = getattr(D, "title_zh", None) or D.title
-    return _shell(title, body, _lang(s), page_mode=False, narrow=not bilingual)
+    return _shell(title, body, _lang(s), page_mode=False, narrow=not bilingual, bilingual=bilingual)
 
 
 # ============================================================== entry point

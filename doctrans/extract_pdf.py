@@ -54,19 +54,109 @@ class Line:
     color: int
     dir: tuple
     raw_spans: list = field(default_factory=list)
+    math: float = 0.0          # share of characters set in math fonts or math symbols
+
+
+# Font-name suffixes used by publishers' subset fonts: "AdvOT85fe19e1.B", "…-BdIt", "…,Bold".
+_BOLD_FONT = re.compile(r"Bold|Black|Heavy|Semibold|Demi|[.\-_,+](B|BI|Bd|BdIt|BoldIt|SB|DB|Bk)$")
+_ITALIC_FONT = re.compile(r"Italic|Oblique|[.\-_,+](I|It|BI|BdIt|BoldIt)$")
 
 
 def _is_bold(span) -> bool:
-    f = span.get("font", "")
-    return bool(span["flags"] & 16) or bool(re.search(r"Bold|Black|Heavy|Semibold|Demi", f))
+    return bool(span["flags"] & 16) or bool(_BOLD_FONT.search(span.get("font", "")))
 
 
 def _is_italic(span) -> bool:
-    return bool(span["flags"] & 2) or bool(re.search(r"Italic|Oblique", span.get("font", "")))
+    return bool(span["flags"] & 2) or bool(_ITALIC_FONT.search(span.get("font", "")))
+
+
+# Fonts that only set mathematics (TeX, MathType, Word, STIX …); subset prefixes are removed first.
+_MATH_FONT = re.compile(r"^(CM(MI|SY|EX|BSY|MIB|R\d)|MSAM|MSBM|LMMath|LatinModernMath|MathJax|STIX\w*Math|"
+                        r"STIXGeneral|Cambria.?Math|TeXGyre\w*Math|XITS\w*Math|Asana|Symbol|MT(SY|MI|EX|Extra|SYN)|"
+                        r"RMTMI|RBLMI|BLEX|Euclid|eufm|rsfs|Fourier|esint|wasy|txsy|pxsy|NewCMMath)", re.I)
+_MATH_CHARS = re.compile(r"[=+−×÷±∓∑∏∫∂√∞≤≥≈≠≡∝∈∉⊂⊆∪∩∀∃→←↔⇒⇔^_|∼≃·′″"
+                         r"αβγδεζηθικλμνξπρστυφχψωΓΔΘΛΞΠΣΦΨΩ]")
+
+
+def _base_font(name: str) -> str:
+    return name.split("+", 1)[-1]
+
+
+def _equation_regions(tblocks, used: set, body: float, W: float):
+    """Display formulas: blocks of a few lines set mostly in math fonts / symbols, plus the
+    pieces they are split into (fraction lines, sub/superscript rows) and their "(n)" number."""
+    eq, nums = [], []
+    for i, (r, ls) in enumerate(tblocks):
+        if i in used or not ls or len(ls) > 6:
+            continue
+        text = " ".join(l.text for l in ls).strip()
+        if re.fullmatch(r"\(\s*\d{1,3}[a-z]?\s*\)", text):
+            nums.append(i)
+            continue
+        chars = sum(len(l.text.replace(" ", "")) for l in ls) or 1
+        math = sum(l.math * len(l.text.replace(" ", "")) for l in ls) / chars
+        words = len(re.findall(r"[A-Za-z]{4,}", text))
+
+        def mathy(l):     # a formula line: mostly math, or an (in)equation / continuation line
+            t = l.text.strip()
+            return l.math >= 0.25 or (l.math >= 0.05 and ("=" in t or t[:1] in "+−-=<>≤≥"))
+        if (math >= 0.3 and words <= 6) or (math >= 0.5 and words <= 12) or \
+                (all(mathy(l) for l in ls) and words <= 7 * len(ls) and not text.rstrip().endswith((".", ";"))
+                 and len(text) < 160 * len(ls)):
+            eq.append(i)
+    if not eq:
+        return []
+    groups: list[list] = []
+    for i in sorted(eq, key=lambda k: tblocks[k][0].y0):
+        r = tblocks[i][0]
+        for g in groups:
+            if r.y0 <= g[0].y1 + body * 0.8 and r.y1 >= g[0].y0 - body * 0.8 and \
+                    min(r.x1, g[0].x1) - max(r.x0, g[0].x0) > -body * 3:
+                g[0] = g[0] | r
+                g[1].append(i)
+                break
+        else:
+            groups.append([pymupdf.Rect(r), [i]])
+    merged = True                      # pieces of one formula side by side (sum sign | summand)
+    while merged:
+        merged = False
+        for a in range(len(groups)):
+            for b in range(a + 1, len(groups)):
+                ga, gb = groups[a][0], groups[b][0]
+                if (ga + (-body, -body * 0.5, body, body * 0.5)).intersects(gb):
+                    groups[a] = [ga | gb, groups[a][1] + groups[b][1]]
+                    groups.pop(b)
+                    merged = True
+                    break
+            if merged:
+                break
+    for n in nums:
+        r = tblocks[n][0]
+        cy = (r.y0 + r.y1) / 2
+        for g in groups:
+            if g[0].y0 - 3 <= cy <= g[0].y1 + 3:
+                g[0] = g[0] | r
+                g[1].append(n)
+                break
+    return groups
+
+
+def _drop_overlapped_spaces(spans: list) -> list:
+    """Some typesetters put a space glyph between kerned letters ("go v ernment"): such a
+    space is overlapped by the next letter, while a real word space is not."""
+    out = []
+    for i, sp in enumerate(spans):
+        if sp["text"].strip() == "" and i + 1 < len(spans):
+            nxt = spans[i + 1]
+            w = sp["bbox"][2] - sp["bbox"][0]
+            if w > 0 and nxt["bbox"][0] < sp["bbox"][2] - 0.5 * w:
+                continue
+        out.append(sp)
+    return out
 
 
 def _make_line(line: dict) -> Line | None:
-    spans = [s for s in line["spans"] if s["text"]]
+    spans = _drop_overlapped_spaces([s for s in line["spans"] if s["text"]])
     if not spans or not "".join(s["text"] for s in spans).strip():
         return None
     size = Counter()
@@ -85,10 +175,13 @@ def _make_line(line: dict) -> Line | None:
         parts.append((t, style))
     text_chars = [s for s in spans if s["text"].strip()]
     bold = all(_is_bold(s) for s in text_chars)
+    n_all = sum(len(s["text"].replace(" ", "")) for s in text_chars) or 1
+    n_math = sum(len(s["text"].replace(" ", "")) if _MATH_FONT.search(_base_font(s.get("font", "")))
+                 else len(_MATH_CHARS.findall(s["text"])) for s in text_chars)
     main = max(text_chars, key=lambda s: len(s["text"]))
     return Line(text="".join(p for p, _ in parts), rect=pymupdf.Rect(line["bbox"]), size=dom,
                 bold=bold, color=main.get("color", 0), dir=tuple(round(v) for v in line["dir"]),
-                raw_spans=parts)
+                raw_spans=parts, math=n_math / n_all)
 
 
 def _styled_text(lines: list[Line], whole_bold: bool) -> str:
@@ -189,15 +282,23 @@ def _repeated_images(doc, pages) -> set[int]:
 
 
 def _body_size(doc, pages) -> float:
-    cnt = Counter()
+    """Most common text size, counted on the upper half of the pages: in footnote-heavy
+    documents (law reviews) the notes can hold more text than the body, but they sit low."""
+    cnt, upper = Counter(), Counter()
     for pno in pages[:80]:
+        H = doc[pno].rect.height
         for b in doc[pno].get_text("dict")["blocks"]:
             if b["type"] != 0:
                 continue
             for l in b["lines"]:
+                top = l["bbox"][1] < H * 0.5
                 for s in l["spans"]:
-                    cnt[round(s["size"] * 2) / 2] += len(s["text"].strip())
-    return cnt.most_common(1)[0][0] if cnt else 10.0
+                    k, n = round(s["size"] * 2) / 2, len(s["text"].strip())
+                    cnt[k] += n
+                    if top:
+                        upper[k] += n
+    use = upper if sum(upper.values()) >= 0.25 * max(1, sum(cnt.values())) else cnt
+    return use.most_common(1)[0][0] if use else 10.0
 
 
 def _rotation(d: tuple) -> int:
@@ -410,7 +511,30 @@ def _is_slide_deck(doc, pages, mode: str) -> bool:
     if mode == "document" or not pages:
         return False
     land = sum(1 for p in pages if doc[p].rect.width >= 1.2 * doc[p].rect.height)
-    return len(pages) >= 2 and land >= 0.6 * len(pages)
+    if len(pages) < 2 or land < 0.6 * len(pages):
+        return False
+    # Landscape is not enough: printed web pages and landscape reports are documents.
+    # Slides carry only a few long text lines per page; documents carry many.
+    counts, webprint = [], 0
+    for p in pages[:15]:
+        n = 0
+        for b in doc[p].get_text("dict")["blocks"]:
+            if b["type"] != 0:
+                continue
+            for l in b["lines"]:
+                t = "".join(s["text"] for s in l["spans"]).strip()
+                n += len(t) >= 40
+                if _WEBPRINT.search(t):
+                    webprint += 1
+        counts.append(n)
+    counts.sort()
+    if webprint >= max(2, len(counts) // 2):
+        return False
+    return counts[len(counts) // 2] < 14
+
+
+# Browser "print to PDF" header/footer: "12/3/26, 2:13 AM" and "https://…   2/7"
+_WEBPRINT = re.compile(r"^\d{1,2}/\d{1,2}/\d{2,4},? \d{1,2}:\d{2}(\s?[AP]M)?\b|https?://\S+\s+\d{1,3}/\d{1,3}$")
 
 
 def _slide_figure(page, pno: int, tblocks, hf: set[str], settings, img_dir: Path) -> Figure:
@@ -545,6 +669,55 @@ def _to_pixel_labels(labels: list[Label], clip: pymupdf.Rect, dpi: int) -> list[
     return labels
 
 
+def _merge_inline_fragments(page_dict) -> None:
+    """Put short text fragments that the PDF stores as separate blocks back into the line they
+    sit in: hyperlinks in printed web pages ("saving rate (Huang 2026)"), superscript markers
+    next to author names, small words set in another font."""
+    lines = [(bi, li, l) for bi, b in enumerate(page_dict["blocks"]) if b["type"] == 0
+             for li, l in enumerate(b["lines"])]
+    small = {bi for bi, b in enumerate(page_dict["blocks"]) if b["type"] == 0 and len(b["lines"]) <= 2
+             and sum(len(s["text"]) for l in b["lines"] for s in l["spans"]) <= 60}
+    moved = set()
+    for bi, li, l in lines:
+        if bi not in small or (bi, li) in moved or tuple(round(v) for v in l["dir"]) != (1, 0):
+            continue
+        fx0, fy0, fx1, fy1 = l["bbox"]
+        fh = max(fy1 - fy0, 0.1)
+        size = max((s["size"] for s in l["spans"]), default=8)
+        best = None
+        for bj, lj, h in lines:
+            if bj == bi or (bj, lj) in moved or tuple(round(v) for v in h["dir"]) != (1, 0):
+                continue
+            hx0, hy0, hx1, hy1 = h["bbox"]
+            ov = min(fy1, hy1) - max(fy0, hy0)
+            if ov < 0.4 * fh:
+                continue
+            gap = max(hx0 - fx1, fx0 - hx1, 0)
+            inside = hx0 - 1 <= fx0 and fx1 <= hx1 + 1
+            ftxt = "".join(s["text"] for s in l["spans"]).strip()
+            htxt = "".join(s["text"] for s in h["spans"]).strip()
+            # a list/reference number set in its own column ("12.") joins the text to its right
+            num_left = bool(re.fullmatch(r"\(?\d{1,3}[.)]?", ftxt)) and fx1 <= hx0 and gap <= 3 * size
+            # only real text lines take fragments – never short chart labels side by side
+            if len(htxt) < 30 and not re.fullmatch(r"[\d⁰-⁹,*†‡\s]{1,8}", ftxt) and not num_left:
+                continue
+            if inside or gap <= 0.6 * size or num_left:
+                if best is None or gap < best[0]:
+                    best = (gap, bj, lj, h)
+        if best is None or (best[1] in small and best[1] > bi and len(page_dict["blocks"][best[1]]["lines"]) <= 2
+                            and sum(len(s["text"]) for s in best[3]["spans"]) < sum(len(s["text"]) for s in l["spans"])):
+            continue
+        _, bj, lj, h = best
+        h["spans"] = sorted(h["spans"] + l["spans"], key=lambda sp: sp["bbox"][0])
+        h["bbox"] = tuple(pymupdf.Rect(h["bbox"]) | pymupdf.Rect(l["bbox"]))
+        moved.add((bi, li))
+    if moved:
+        for bi, b in enumerate(page_dict["blocks"]):
+            if b["type"] == 0:
+                b["lines"] = [l for li, l in enumerate(b["lines"]) if (bi, li) not in moved]
+        page_dict["blocks"] = [b for b in page_dict["blocks"] if b["type"] != 0 or b["lines"]]
+
+
 def _split_wide_lines(page_dict) -> None:
     """Split PDF lines whose spans are far apart (legend rows, table rows) into separate lines."""
     for b in page_dict["blocks"]:
@@ -601,7 +774,7 @@ def _merge_line_blocks(tblocks):
             pr, pls = prev
             a, b = pls[-1], ls[0]
             if (abs(a.size - b.size) < 0.3 and a.bold == b.bold and a.dir == b.dir == (1, 0)
-                    and abs(pr.x0 - r.x0) <= 3 and 0 <= r.y0 - pr.y1 <= a.size * 0.6
+                    and abs(pr.x0 - r.x0) <= 3 and 0 <= r.y0 - pr.y1 <= a.size * 0.8
                     and min(pr.x1, r.x1) - max(pr.x0, r.x0) > 0.5 * min(pr.width, r.width)
                     and len(a.text) > 25 and len(b.text) > 3):
                 prev[0] = pr | r
@@ -643,6 +816,7 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
         W, H = page.rect.width, page.rect.height
         D.page_sizes[pno] = (W, H)
         pd = page.get_text("dict")
+        _merge_inline_fragments(pd)
         _split_wide_lines(pd)
         tblocks = []          # (rect, lines)
         for b in pd["blocks"]:
@@ -746,6 +920,10 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
             prose = [ls for ls in inside if _is_prose(ls, body)]
             if not chart and n <= 8 and prose and len(prose) >= 0.5 * max(1, len(inside)):
                 continue      # a framed/shaded text box, not a figure
+            chars_in = sum(len(l.text) for ls in inside for l in ls)
+            chars_prose = sum(len(l.text) for ls in prose for l in ls)
+            if not chart and chars_in and chars_prose >= 0.5 * chars_in:
+                continue      # rules/frames around prose (title block, abstract box, sidebar)
             if not chart and n <= 2 and not inside:
                 continue      # stray rule
             cand.append(pymupdf.Rect(c))
@@ -853,10 +1031,30 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
             items.append(Block(kind="figure", figure=fig, page=pno, bbox=tuple(r),
                                translate=has_text or fig.kind == "raster"))
 
+        # ---- display formulas → images (never translated)
+        if not slides:
+            for k, (er, members) in enumerate(_equation_regions(tblocks, used, body, W)):
+                clip = (er + (-2, -2, 2, 2)) & page.rect
+                name = f"p{pno + 1:03d}_eq{k + 1:02d}"
+                img = img_dir / f"{name}.png"
+                pix = page.get_pixmap(dpi=settings.figure_dpi, clip=clip)
+                pix.set_dpi(settings.figure_dpi, settings.figure_dpi)
+                pix.save(str(img))
+                fig = Figure(kind="raster", name=name, page=pno, rect=tuple(clip), image_path=str(img),
+                             orig_path=f"images/{img.name}", out_path=f"images/{img.name}", equation=True)
+                items.append(Block(kind="figure", figure=fig, page=pno, bbox=tuple(clip), translate=False))
+                used.update(members)
+
         # ---- body text blocks
         for i, (r, ls) in enumerate(tblocks):
             if i in used:
                 continue
+            ls = [l for l in ls if l.dir == (1, 0)]      # rotated: margin stamps, not body text
+            if not ls:
+                continue
+            r = pymupdf.Rect(ls[0].rect)
+            for l in ls[1:]:
+                r |= l.rect
             for para in _split_block(ls, r, body):
                 text = _styled_text(para, all(l.bold for l in para))
                 if not text:
@@ -883,8 +1081,12 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
                 b._small = size < body * 0.92  # type: ignore[attr-defined]
                 items.append(b)
 
-        # ---- reading order for this page
+        # ---- footnote zone: a small-type block starting with a note marker, with only small
+        # type below it in its column, starts the footnotes (law reviews: half the page)
         page_items = [b for b in items if b.page == pno and not getattr(b, "_ordered", False)]
+        _mark_footnote_zone(page_items, body)
+
+        # ---- reading order for this page
         for b in page_items:
             items.remove(b)
         info: dict = {}
@@ -925,9 +1127,14 @@ def extract_pdf(path: str, settings, out_dir: Path, log=print) -> Document:
     return D
 
 
+_NUM_SECTION = re.compile(r"^\s*(\d{1,2}(\.\d{1,2}){0,3}\.?|[IVX]{1,5}\.|[A-H]\.)\s+[A-Z][^.!?]{1,78}$")
+
+
 def _looks_heading(lines: list[Line], plain: str, body: float) -> bool:
     if len(lines) > 3 or len(plain) > 200 or len(plain) < 2:
         return False
+    if len(lines) == 1 and lines[0].size >= body * 0.95 and _NUM_SECTION.match(plain.strip()):
+        return True       # "2.1 Data", "III. Results" – headings set in body size and weight
     if plain[:1].islower() or plain.rstrip().endswith((".", ",", ";")) and not re.match(r"^\d+(\.\d+)*\.?\s", plain):
         return False
     size = lines[0].size
@@ -946,6 +1153,13 @@ def _split_block(lines: list[Line], r: pymupdf.Rect, body: float) -> list[list[L
         if cur:
             prev = cur[-1]
             new = False
+            # a numbered heading alone on the first line, text starting on the next
+            if (len(cur) == 1 and _NUM_SECTION.match(prev.text.strip())
+                    and prev.rect.x1 < r.x1 - 0.2 * width and prev.size >= ln.size * 0.95
+                    and prev.size >= body * 0.95):
+                paras.append(cur)
+                cur = [ln]
+                continue
             if abs(ln.size - prev.size) > 0.8 or ln.bold != prev.bold and (ln.bold or prev.bold) and len(prev.text) < 120:
                 new = True
             elif BULLET_RE.match(ln.text):
@@ -965,38 +1179,144 @@ def _split_block(lines: list[Line], r: pymupdf.Rect, body: float) -> list[list[L
     return paras
 
 
-def _reading_order(blocks: list[Block], W: float, info: dict | None = None) -> list[Block]:
-    mid = W / 2
+def _columns(blocks: list[Block], W: float) -> list[tuple[float, float]]:
+    """Text columns of a page as x-intervals, found from where the column-width text sits.
 
-    def full(b):
-        # Full width = crosses the middle AND is either wide or centred. A column block whose
-        # box sticks out a little past the middle (common in OCR layers) is not full width.
-        x0, _, x1, _ = b.bbox
-        if not (x0 < mid - 15 and x1 > mid + 15):
-            return False
-        return (x1 - x0) > 0.7 * W or abs((x0 + x1) / 2 - mid) < 0.1 * W
-
-    def flush(band):
-        left = sorted([b for b in band if (b.bbox[0] + b.bbox[2]) / 2 < mid], key=lambda b: b.bbox[1])
-        right = sorted([b for b in band if (b.bbox[0] + b.bbox[2]) / 2 >= mid], key=lambda b: b.bbox[1])
-        return left + right
-
-    two_col = sum(1 for b in blocks if not full(b) and b.kind in ("para", "list")) >= 3 and \
-        any((b.bbox[0] + b.bbox[2]) / 2 >= mid and not full(b) and b.kind == "para" for b in blocks)
-    ordered = sorted(blocks, key=lambda b: (round(b.bbox[1]), b.bbox[0]))
-    if info is not None:
-        info["two_col"] = two_col
-    if not two_col:
-        return ordered
-    out, band = [], []
-    for b in ordered:
-        if full(b):
-            out += flush(band)
-            band = []
-            out.append(b)
+    Works for one, two, three or more columns and for sidebars. Intervals of neighbouring
+    columns are merged only when they overlap a lot (OCR boxes often stick out a little)."""
+    # only real paragraphs define columns (headings and running heads may straddle them)
+    cand = [b for b in blocks if b.bbox and b.kind in ("para", "list", "note")
+            and (b.bbox[2] - b.bbox[0]) < 0.62 * W and len(b.text or "") >= 60]
+    ivs = sorted([b.bbox[0], b.bbox[2], len(b.text or "")] for b in cand)
+    cols: list[list[float]] = []
+    for x0, x1, n in ivs:
+        for c in cols:
+            ov = min(c[1], x1) - max(c[0], x0)
+            if ov > 0.3 * min(c[1] - c[0], x1 - x0):
+                c[0], c[1], c[2] = min(c[0], x0), max(c[1], x1), c[2] + n
+                break
         else:
-            band.append(b)
-    return out + flush(band)
+            cols.append([x0, x1, n])
+    # a column must carry real text; tiny intervals (page numbers, labels) are not columns
+    total = sum(c[2] for c in cols) or 1
+    cols = [c for c in cols if c[2] >= 0.12 * total]
+    # merged intervals may now overlap each other: merge again
+    cols.sort()
+    out: list[list[float]] = []
+    for c in cols:
+        if out and min(out[-1][1], c[1]) - max(out[-1][0], c[0]) > 0.3 * min(out[-1][1] - out[-1][0], c[1] - c[0]):
+            out[-1] = [min(out[-1][0], c[0]), max(out[-1][1], c[1]), out[-1][2] + c[2]]
+        else:
+            out.append(c)
+    return [(c[0], c[1]) for c in out]
+
+
+def _reading_order(blocks: list[Block], W: float, info: dict | None = None) -> list[Block]:
+    """Reading order for any number of columns.
+
+    Text: blocks wider than one column (title, abstract, full-width headings) divide the page
+    into bands; inside a band each column is read top to bottom, columns left to right.
+    Figures, tables and scans are 'floats': they are put before the first text below them
+    in the column(s) they cover, so they appear where they stand on the page."""
+    if not blocks:
+        if info is not None:
+            info["two_col"] = False
+        return []
+    floats = [b for b in blocks if b.kind in ("figure", "table", "scanned")]
+    text = [b for b in blocks if b.kind not in ("figure", "table", "scanned")]
+    cols = _columns(text, W)
+    if info is not None:
+        info["two_col"] = len(cols) >= 2
+    if len(cols) <= 1:
+        ordered = sorted(text, key=lambda b: (round(b.bbox[1]), b.bbox[0]))
+    else:
+        def overlaps(b):
+            return [i for i, (c0, c1) in enumerate(cols)
+                    if min(c1, b.bbox[2]) - max(c0, b.bbox[0]) > 0.25 * (c1 - c0)]
+
+        def col_of(b):
+            best = max(range(len(cols)), key=lambda i: min(cols[i][1], b.bbox[2]) - max(cols[i][0], b.bbox[0]))
+            return best
+
+        spanning = [b for b in text if len(overlaps(b)) >= 2 or (b.bbox[2] - b.bbox[0]) > 0.62 * W]
+        span_ids = {id(b) for b in spanning}
+        ordered = []
+        rest = [b for b in text if id(b) not in span_ids]
+        cuts = sorted(spanning, key=lambda b: b.bbox[1])
+        prev_y = -1e9
+        for cut in cuts + [None]:
+            y = cut.bbox[1] if cut is not None else 1e9
+            band = [b for b in rest if prev_y <= b.bbox[1] < y]
+            for ci in range(len(cols)):
+                ordered += sorted((b for b in band if col_of(b) == ci), key=lambda b: (b.bbox[1], b.bbox[0]))
+            if cut is not None:
+                ordered.append(cut)
+                prev_y = cut.bbox[1]
+        # anything not placed (exactly on a cut) goes by position
+        placed = {id(b) for b in ordered}
+        for b in sorted((b for b in text if id(b) not in placed), key=lambda b: b.bbox[1]):
+            ordered.append(b)
+    # floats: a figure inside one column goes before the first text below it in that column;
+    # a figure across columns goes before the next full-width text below it (or at the end of
+    # the band), i.e. after the columns it interrupts. Its source/notes line follows it.
+    span_float = lambda f: len(cols) >= 2 and sum(
+        1 for c0, c1 in cols if min(c1, f.bbox[2]) - max(c0, f.bbox[0]) > 0.25 * (c1 - c0)) >= 2
+    for f in sorted(floats, key=lambda b: (b.bbox[1], b.bbox[0])):
+        pos = len(ordered)
+        wide = span_float(f)
+        if wide:
+            # right after the last text that ends above the figure (top figure → first,
+            # bottom figure → after all columns)
+            above = [i for i, b in enumerate(ordered)
+                     if b.bbox and b.kind not in ("figure", "table", "scanned") and b.bbox[3] <= f.bbox[1] + 2]
+            if above:
+                pos = max(above) + 1
+            else:
+                pos = next((i for i, b in enumerate(ordered) if b.bbox and b.bbox[1] >= f.bbox[1] - 2), len(ordered))
+        else:
+            for i, b in enumerate(ordered):
+                if b.kind in ("figure", "table", "scanned") or not b.bbox or b.bbox[1] < f.bbox[1] - 2:
+                    continue
+                if min(b.bbox[2], f.bbox[2]) - max(b.bbox[0], f.bbox[0]) > 0:
+                    pos = i
+                    break
+        ordered.insert(pos, f)
+        if wide:   # short lines right under the figure (source, notes) travel with it
+            under = [b for b in ordered if b is not f and b.kind in ("para", "note") and b.bbox
+                     and 0 <= b.bbox[1] - f.bbox[3] < 25 and len(b.text or "") < 200
+                     and b.bbox[0] >= f.bbox[0] - 5 and b.bbox[2] <= f.bbox[2] + 5]
+            for u in under:
+                ordered.remove(u)
+            k = ordered.index(f)
+            ordered[k + 1:k + 1] = sorted(under, key=lambda b: b.bbox[1])
+    return ordered
+
+
+_NOTE_START = re.compile(r"^\s*([\d⁰¹²³⁴⁵⁶⁷⁸⁹]{1,3}[.)]?\s|[*†‡§¶]|\(\d{1,3}\)\s)")
+
+
+def _mark_footnote_zone(blocks: list[Block], body: float) -> None:
+    text = [b for b in blocks if b.kind in ("para", "list", "note") and b.bbox and b.size]
+    page_h = max((b.bbox[3] for b in text), default=0) or 1
+    for b in sorted(text, key=lambda b: b.bbox[1]):
+        if b.kind == "note" or b.size > body * 0.92:
+            continue
+        same_col = lambda o: min(o.bbox[2], b.bbox[2]) - max(o.bbox[0], b.bbox[0]) > 0
+        marker = _NOTE_START.match(re.sub(r"^[*\s]+(?=\d)", "", b.text or ""))
+        # a footnote carried over from the previous page has no number: accept a small block
+        # low on the page that sits under body-size text of its column
+        plain = re.sub(r"[*]", "", b.text or "").strip()
+        carried = (not marker and b.bbox[1] > 0.35 * page_h
+                   and not NOTE_PREFIX_RE.match(plain) and not CAPTION_RE.match(plain)
+                   and any(o.size > body * 0.92 and o.bbox[3] <= b.bbox[1] + 1 and same_col(o) for o in text))
+        if not (marker or carried):
+            continue
+        below = [o for o in text if o is not b and o.bbox[1] >= b.bbox[1] - 1 and same_col(o)]
+        if all(o.size <= body * 0.92 for o in below):
+            for o in [b] + below:
+                op = re.sub(r"[*]", "", o.text or "").strip()
+                if o is b or not (NOTE_PREFIX_RE.match(op) or CAPTION_RE.match(op)):
+                    o.kind = "note"      # source/caption lines keep their role (translated)
 
 
 def _join_drop_caps(items: list[Block]) -> list[Block]:
@@ -1024,9 +1344,22 @@ def _stitch(items: list[Block]) -> list[Block]:
     """Join paragraphs split by column/page breaks (figures/notes in between are kept after)."""
     out: list[Block] = []
     last_para: Block | None = None
+    last_note: Block | None = None
     for b in items:
+        if b.kind == "note":
+            # footnotes split by column/page breaks: join a piece that continues mid-sentence
+            if last_note is not None and not _NOTE_START.match(b.text or ""):
+                prev = last_note.text.rstrip()
+                first = re.sub(r"^[*\s]+", "", b.text)[:1]
+                if prev and not prev.endswith(TERMINAL) and (first.islower() or first in ",;)" or first.isdigit()):
+                    last_note.text = (prev[:-1] if prev.endswith("-") and first.islower() else prev + " ") + b.text.lstrip()
+                    last_note.parts += b.parts
+                    continue
+            last_note = b
+            out.append(b)
+            continue
         if b.kind == "para" and getattr(b, "_small", False):
-            out.append(b)       # figure sources / notes never take part in stitching
+            out.append(b)       # figure sources never take part in stitching
             continue
         if b.kind == "para" and last_para is not None:
             prev = last_para.text.rstrip()

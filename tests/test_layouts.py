@@ -241,6 +241,147 @@ def test_implausible_translation_is_retried():
     assert calls == [2, 1], calls
 
 
+# --------------------------------------------------------------------------- 8. journal layouts
+def _para_lines(page, x, y, width, text, size=9.0, font="helv", **kw):
+    for l in _wrap_pt(text, width, size):
+        page.insert_text((x, y), l, fontsize=size, fontname=font, **kw)
+        y += size * 1.25
+    return y
+
+
+def test_three_columns():
+    """Science-style: title/abstract across the page, then three columns."""
+    d = _tmp()
+    out = pymupdf.open()
+    page = out.new_page(width=594, height=756)
+    page.insert_text((40, 60), "A title that spans the whole page width of this journal article", fontsize=16)
+    _para_lines(page, 40, 90, 510, "ABSTRACT " + LOREM, size=9)
+    for col, x in (("COLA", 40), ("COLB", 222), ("COLC", 404)):
+        y = 200
+        for k in "12":
+            y = _para_lines(page, x, y, 160, f"{col}{k} " + LOREM[:300], size=8.5) + 10
+    out.save(str(d / "three.pdf"))
+    D = extract(str(d / "three.pdf"), _settings(), d / "o", lambda *a: None)
+    order = re.findall(r"(ABSTRACT|COL[ABC][12])", " ".join(b.text for b in D.blocks))
+    assert order == ["ABSTRACT", "COLA1", "COLA2", "COLB1", "COLB2", "COLC1", "COLC2"], order
+
+
+def test_webprint_landscape_is_document():
+    """Browser 'print to PDF' on a wide page: landscape, but a document – not slides."""
+    d = _tmp()
+    out = pymupdf.open()
+    for p in range(3):
+        page = out.new_page(width=1684, height=1191)
+        page.insert_text((24, 24), f"12/3/26, 2:13 AM    Why something matters | Think tank", fontsize=8)
+        y = 140
+        for k in range(6):
+            words = LOREM.split()
+            text = " ".join(words[(p * 7 + k * 3) % 20:] + words[:(p * 7 + k * 3) % 20])   # differs per page
+            y = _para_lines(page, 57, y, 1100, f"PARA{p}{k} " + text, size=20) + 18
+        page.insert_text((24, 1172), f"https://www.example.org/blogs/realtime   {p + 1}/3", fontsize=8)
+    out.save(str(d / "web.pdf"))
+    D = extract(str(d / "web.pdf"), _settings(), d / "o", lambda *a: None)
+    assert not any(b.figure is not None and b.figure.slide for b in D.blocks), "web print taken for slides"
+    text = " ".join(b.text for b in D.blocks)
+    assert "PARA00" in text and "PARA25" in text and "example.org/blogs" not in text
+
+
+def test_equation_becomes_image():
+    """A display formula (math font + equation number) is an image, never translated."""
+    d = _tmp()
+    out = pymupdf.open()
+    page = out.new_page(width=595, height=842)
+    y = _para_lines(page, 72, 100, 450, "We estimate the following model for every individual " + LOREM[:200], size=10)
+    page.insert_text((150, y + 20), "y  =  α + β x  +  γ z  +  ε", fontsize=11, fontname="Symbol")
+    page.insert_text((500, y + 20), "(1)", fontsize=10)
+    _para_lines(page, 72, y + 50, 450, "where the coefficient of interest is beta. " + LOREM[:200], size=10)
+    out.save(str(d / "eq.pdf"))
+    D = extract(str(d / "eq.pdf"), _settings(), d / "o", lambda *a: None)
+    eqs = [b for b in D.blocks if b.figure is not None and b.figure.equation]
+    assert len(eqs) == 1 and not eqs[0].translate, [b.kind for b in D.blocks]
+    assert "(1)" not in " ".join(b.text for b in D.blocks if b.kind == "para"), "equation number joins the image"
+
+
+def test_law_review_footnotes():
+    """Footnotes may fill half the page and outweigh the body text; they are still notes."""
+    d = _tmp()
+    out = pymupdf.open()
+    for p in range(3):
+        page = out.new_page(width=486, height=720)
+        y = _para_lines(page, 72, 80, 330, f"BODY{p} " + LOREM + " " + LOREM + " " + LOREM, size=10.5)
+        y += 20
+        for n in range(1, 5):
+            y = _para_lines(page, 72, y, 330, f"{p * 4 + n}. See " + LOREM, size=7.5) + 4
+    out.save(str(d / "law.pdf"))
+    D = extract(str(d / "law.pdf"), _settings(), d / "o", lambda *a: None)
+    body = [b for b in D.blocks if "BODY" in b.text]
+    notes = [b for b in D.blocks if re.match(r"\d+\. See", b.text)]
+    assert body and all(b.kind == "para" for b in body), [(b.kind, b.text[:20]) for b in body]
+    assert notes and all(b.kind == "note" for b in notes), [(b.kind, b.text[:20]) for b in notes]
+
+
+def test_font_name_bold_and_overlapped_spaces():
+    """'AdvOT….B' is bold; a space glyph overlapped by the next letter is not a word space."""
+    from doctrans.extract_pdf import _drop_overlapped_spaces, _is_bold
+    assert _is_bold({"flags": 4, "font": "AdvOT85fe19e1.B"}) and _is_bold({"flags": 4, "font": "Minion-BdIt"})
+    assert not _is_bold({"flags": 4, "font": "AdvOT85fe19e1"})
+    spans = [{"text": "go", "bbox": (238.9, 0, 248.8, 10)}, {"text": " ", "bbox": (248.8, 0, 252.2, 10)},
+             {"text": "v", "bbox": (248.7, 0, 253.7, 10)}, {"text": " ", "bbox": (253.7, 0, 257.0, 10)},
+             {"text": "ernment", "bbox": (253.5, 0, 286.2, 10)}, {"text": " ", "bbox": (286.2, 0, 289.5, 10)},
+             {"text": "policies", "bbox": (289.5, 0, 323.0, 10)}]
+    assert "".join(s["text"] for s in _drop_overlapped_spaces(spans)) == "government policies"
+
+
+def test_rotated_margin_stamp_dropped():
+    d = _tmp()
+    out = pymupdf.open()
+    page = out.new_page(width=595, height=842)
+    _para_lines(page, 72, 100, 450, "Body text of the article. " + LOREM, size=10)
+    page.insert_text((570, 700), "Downloaded from https://www.journal.org on June 2, 2026", fontsize=7, rotate=90)
+    out.save(str(d / "stamp.pdf"))
+    D = extract(str(d / "stamp.pdf"), _settings(), d / "o", lambda *a: None)
+    assert "Downloaded from" not in " ".join(b.text for b in D.blocks)
+
+
+def test_framed_prose_is_not_a_figure():
+    """Rules and frames around a title/abstract do not make it a figure."""
+    d = _tmp()
+    out = pymupdf.open()
+    page = out.new_page(width=594, height=756)
+    for k in range(12):                                   # decorative rules
+        page.draw_line((40, 40 + k * 15), (550, 40 + k * 15), color=(0.8, 0.1, 0.1), width=0.5)
+    page.insert_text((45, 70), "The title of the review article", fontsize=18)
+    _para_lines(page, 45, 100, 500, "ABSTRACT " + LOREM, size=9)
+    _para_lines(page, 45, 300, 500, "Body " + LOREM, size=9)
+    out.save(str(d / "frame.pdf"))
+    D = extract(str(d / "frame.pdf"), _settings(), d / "o", lambda *a: None)
+    assert not [b for b in D.blocks if b.kind == "figure"], "framed prose became a figure"
+    assert "ABSTRACT" in " ".join(b.text for b in D.blocks)
+
+
+def test_pdf_compiles_with_awkward_file_name():
+    """TeX collapses double spaces and treats % # as special: names like
+    'Using the Law as a  Harmonious Weapon' must still give a PDF."""
+    import shutil
+    from doctrans.latex import compile_tex
+    if not shutil.which("xelatex"):
+        return                                            # nothing to check without TeX
+    d = _tmp()
+    tex = d / "A  title   with spaces, 50% & #1_对照.tex"
+    tex.write_text("\\documentclass{article}\\begin{document}Hello\\end{document}\n", encoding="utf-8")
+    pdf = compile_tex(tex, lambda *a: None)
+    assert pdf and pdf.exists() and pdf.name == "A  title   with spaces, 50% & #1_对照.pdf", pdf
+    leftovers = [p.name for p in d.iterdir() if p.name.startswith("_doctrans_build") or p.name == "texput.log"]
+    assert not leftovers, leftovers
+
+
+def test_html_text_size_follows_toolbar():
+    """A−/A+ change --fs; text is sized in rem, so the root must use --fs."""
+    from doctrans.html_out import CSS, TOOLS_JS
+    assert "html{font-size:var(--fs)}" in CSS.replace(" ", "")
+    assert "setProperty('--fs'" in TOOLS_JS
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     failed = 0

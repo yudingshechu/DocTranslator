@@ -37,6 +37,7 @@ class Figure:
     note: str = ""                     # warnings shown under the figure
     # Slide mode: the whole page is one figure; its title and main text are also written as text.
     slide: bool = False
+    equation: bool = False             # display formula kept as an image, never translated or OCR'd
     title_idx: list[int] = field(default_factory=list)   # labels forming the slide title
     text_idx: list[int] = field(default_factory=list)    # labels listed as readable text
 

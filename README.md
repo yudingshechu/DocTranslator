@@ -46,9 +46,11 @@ It was written for translating academic texts into **Chinese** with an academic-
 | **Consistent terminology** | Your glossary plus an automatic term-extraction pass (`terms.json`, editable). Each request gets only the terms that occur in its own piece |
 | **Long documents, weak models** | The document is cut into pieces and the model is called once per piece. No growing chat history, so the context window never fills up |
 | **Robust and resumable** | Parallel requests, automatic retries, missing segments re-sent in smaller requests, and every finished passage cached: re-running only pays for what is missing |
+| **Journal layouts** | One, two or three columns, sidebars and boxes (Nature, Science, PNAS, Elsevier, OUP, Annual Reviews, Springer), law reviews with half-page footnotes, working papers, and web pages saved with *Print → Save as PDF*. Margin stamps ("Downloaded from …"), running heads and page numbers are removed |
+| **Formulas** | Display formulas are cut out of the page as images and never translated; inline maths stays as written |
 | **Two layouts** | A = translation only · B = original paragraph followed by its translation |
 | **HTML outputs** (optional) | A translated HTML and/or a bilingual side-by-side HTML. Papers, books, scans and reports get a clean reading layout: paragraphs in order, headings as section bands, every figure and table as a card with its caption (where the document has it), the translated chart (click for full size) and its text list; the bilingual file pairs every paragraph, figure and table with its original. Slide decks keep their page layout (original slide | translated slide) |
-| **PDF output** | Markdown → LaTeX (ctex) → PDF via xelatex, with a 译者说明 box, tables, figures and figure legends |
+| **PDF output** | Markdown → LaTeX (ctex) → PDF via xelatex, with a 译者说明 box, tables, figures and figure legends. Optional **bilingual PDF**: two columns, original left and translation right, every paragraph pair starting at the same height; figures and tables side by side, formulas across both columns |
 | **Any OpenAI-compatible API, plus Claude** | Presets for common providers. Model names can always be typed by hand; **List models** fetches the current ones |
 | **No command line needed** | Double-click to start, a desktop icon, a browser UI, a bilingual first-start check and a built-in help page |
 | **Private by design** | Runs locally. API keys are never written to disk. No telemetry. Documents go only to the provider you choose |
@@ -113,6 +115,7 @@ Other controls:
 | **Translate into** | Target language (简体中文, 繁體中文, English, 日本語, Deutsch, Français, or type another) |
 | **Layout** | A = translation only · B = original + translation, paragraph by paragraph |
 | **PDF pages** | Translate a page range only, e.g. `1-10, 15` |
+| **Also make a bilingual PDF** | `<name>_对照.pdf`: original \| translation in two aligned columns (also made automatically with layout B) |
 | **Also make an HTML translation / a bilingual HTML** | Extra outputs that open in any browser (see [Output files](#output-files)). **Open HTML** opens them after a run |
 | **PDF layout** (Advanced) | *Auto* (default): landscape decks → slides, everything else → document. *Document*: text is re-flowed, figures translated in place. *Slides*: every page kept as a translated picture plus its text |
 | **Advanced options** | PDF layout, base URL, vision model, Claude effort, source language, parallel requests, characters per request, academic rules on/off, figure/table/footnote switches, reference list on/off, term pass, PDF on/off, glossary file, extra instructions, output folder |
@@ -163,6 +166,11 @@ Settings such as provider, model per provider and options are saved automaticall
   - Joins paragraphs across column and page breaks.
   - Figures are found from embedded images and from clusters of vector drawings, and expanded to include their nearby labels. Every text span inside a figure becomes a *label* with its exact box, size, colour, weight and rotation.
   - Ruled tables are read cell by cell.
+  - **Columns** are found from where the paragraphs actually sit, so one, two, three or more columns and sidebars work. Wide items (title, abstract) divide the page into bands; inside a band each column is read top to bottom. Figures and tables are placed where they stand on the page; a figure across the columns comes after the text above it, with its source line.
+  - **Footnotes**: a small-type block that starts with a note marker, with only small type below it in its column, starts the footnote zone – also when notes fill half the page (law reviews) and outweigh the body text. Footnotes continued from the previous page are recognised and joined.
+  - **Clean-up**: rotated margin stamps ("Downloaded from …") and browser print headers/footers are dropped; fake spaces inside words ("go v ernment") are removed; bold is recognised from publishers' font names ("….B"); numbered section headings set in body type ("2.1 Data") are recognised; inline links and superscripts are put back into their line; drop caps are joined; frames and rules around a title or abstract do not make it a figure.
+  - **Display formulas** (blocks set in math fonts or symbols, with their "(n)" number) are rendered as images and never translated.
+  - **Landscape pages** are slides only when they carry little running text; printed web pages and landscape reports are documents.
   - Pages without a text layer are flagged as *scanned*.
   - **Scans with an OCR text layer** (JSTOR and library downloads, "searchable PDF" scans) are recognised by their invisible text (render mode 3) over a full-page picture. The picture is not treated as a figure; the OCR text is translated as normal body text. Because OCR guesses a font size per line, sizes are normalised per block, footnote blocks are kept together, and numbered section headings ("2.1 Stalin as Dictator") are recognised even when they are no larger than body text.
   - Figures whose words are pixels of a picture with an invisible OCR layer are repainted (like photos) instead of overlaid, so translation and original never overlap.
@@ -277,6 +285,7 @@ By default every document gets its own folder `outputs/<name>_translated/`:
 ├── <name>_source.md      the extracted source text – check this when something looks wrong
 ├── <name>_译文.html       HTML translation (optional)
 ├── <name>_对照.html       bilingual HTML: original | translation (optional)
+├── <name>_对照.pdf        bilingual PDF: two aligned columns (optional, and with layout B)
 ├── html_pages/           page backgrounds for the HTML files (PDF page layout)
 ├── images/               translated figures + untouched originals (*_orig.png)
 ├── terms.json            document glossary from the term pass (editable)
@@ -286,7 +295,7 @@ By default every document gets its own folder `outputs/<name>_translated/`:
 
 The download list in the app also offers a ZIP of the whole folder.
 
-**About the HTML files.** They share one look, modelled on newspaper-style comparison pages: a header with a red accent bar (source line, original title in red, translated title), a collapsible translator's note, a column header (*Original | Translation*), then paragraph pairs – original on the left, translation on a warm background on the right – with headings as full-width section bands and interview questions (bold, or short paragraphs ending in “?”) in red italics. Light and dark mode; one column on narrow screens.
+**About the HTML files.** They share one look, modelled on newspaper-style comparison pages: a header with a blue accent bar (source line, original and translated title in blue), large readable text, a toolbar to switch between *Both / Translation only / Original only* and to make the text larger or smaller (remembered in the browser), a collapsible translator's note, a column header (*Original | Translation*), then paragraph pairs – original on the left, translation on a warm background on the right – with headings as full-width section bands and interview questions (bold, or short paragraphs ending in “?”) in red italics. Light and dark mode; one column on narrow screens.
 - *Reading layout* (default for everything except slide decks – papers, two-column articles, scans, books, reports with figures and charts, EPUB/HTML/Markdown): one clean column of text; figures and tables appear as cards in their place in the text, caption above or below as in the document, the translated chart clickable for full size, the figure's original → translation list expandable underneath, sources and notes in small print. The bilingual file pairs every paragraph, figure and table with its original, row by row.
 - *Page layout* (default for slide decks; choose it under *Advanced options → HTML layout for PDFs* for any PDF): every page keeps its real size and design. Its background is the original page with only the translated text removed (lines, colours, images, page numbers stay); the translation sits in the same boxes as real text, shrunk by the browser until it fits; translated figures and slides are laid over their area. The bilingual file shows the original page and the translated page side by side. Best for slides and designed one-column pages; two-column papers and scans read better in the reading layout.
 - On narrow screens the two columns stack. The HTML files use the `images/` and `html_pages/` folders next to them, so keep the folder together (or share the ZIP).
@@ -306,7 +315,7 @@ python -m doctrans paper.pdf --estimate                                # size on
 python -m doctrans paper.pdf --preset "Mock (no API – test layout)"    # free dry run
 ```
 
-Options: `--preset --provider --base-url --api-key --model --vision-model --target --source --pages --layout {A,B} --glossary --instructions --concurrency --chunk-chars --out --no-figures --no-legend --no-tables --no-term-pass --no-pdf --no-brackets --no-academic-rules --translate-notes --translate-references --pdf-mode --html --html-bilingual --html-layout {auto,page,reading} --estimate`. See `python -m doctrans --help`.
+Options: `--preset --provider --base-url --api-key --model --vision-model --target --source --pages --layout {A,B} --glossary --instructions --concurrency --chunk-chars --out --no-figures --no-legend --no-tables --no-term-pass --no-pdf --no-brackets --no-academic-rules --translate-notes --translate-references --pdf-mode --html --html-bilingual --html-layout {auto,page,reading} --pdf-bilingual --estimate`. See `python -m doctrans --help`.
 
 ---
 
@@ -337,7 +346,8 @@ Options: `--preset --provider --base-url --api-key --model --vision-model --targ
 - **Slide mode** keeps the layout but the main text appears twice (in the picture and below it). Very dense slides get small overlay text: the text below the picture is the readable version. Text inside photos/screenshots on slides is not translated. Portrait reports with slide-like pages may need *PDF layout → Slides* set by hand.
 - **PDF structure is inferred** from fonts and positions. Unusual layouts can come out in the wrong order or be taken for figures: three or more columns, sidebars, drop caps, covers, magazine layouts. Check `<name>_source.md`.
 - **Scanned PDFs without a text layer** need a vision-capable model, and quality depends on it. There is no local OCR for full pages. Scans *with* an OCR layer are translated from that layer, so OCR errors in the source (misread words, merged columns) carry into the translation; tables and charts inside such scans stay as part of the page picture and are not translated.
-- **Mathematics** is kept as extracted text. Complex equations are not rebuilt as LaTeX.
+- **Mathematics**: display formulas are kept as images (not editable, not translated); inline maths inside sentences stays as extracted text. Formulas set as ordinary text without math fonts or symbols may not be recognised.
+- **Unusual layouts** still go wrong sometimes (complex magazine pages, tables of contents with page numbers, reference numbers set in their own column). Check `<name>_source.md`; every new kind of failure should get a test in `tests/test_layouts.py`.
 - **Dense figures**: when a translation is much longer than the original label, the font is shrunk to fit. The legend under the figure always has the full text.
 - **Raster OCR**: RapidOCR reads Chinese and English best. Umlauts and accents in *raster* images may be misread (the model usually still understands them). Vector PDF figures are not affected.
 - **Tables** without full ruling are translated as images, not as editable tables.
@@ -422,7 +432,7 @@ python -m doctrans sample.pdf --preset "Mock (no API – test layout)" --pages 1
 ```
 
 - The **Mock** provider makes the full pipeline testable without an API key or cost: extraction, figure overlay, chunking, assembly and PDF.
-- **Regression tests**: `python tests/test_layouts.py` (or `python -m pytest tests`). Each test builds a small synthetic PDF for a layout that once went wrong – scanned page with OCR layer, two columns with boxes past the middle, slide deck, wrapped figure text vs. legends/categories, drop caps, implausible model replies, full run with HTML – and checks the result. Add a test whenever a new kind of document goes wrong.
+- **Regression tests**: `python tests/test_layouts.py` (or `python -m pytest tests`). Each test builds a small synthetic PDF for a layout that once went wrong – scanned page with OCR layer, two columns with boxes past the middle, slide deck, wrapped figure text vs. legends/categories, drop caps, implausible model replies, full run with HTML, three columns, printed web page, display formula, law-review footnotes, publisher font names, broken spaces, margin stamps, framed abstracts – and checks the result. Add a test whenever a new kind of document goes wrong.
 - Every run writes `<name>_source.md` (what was extracted) and `report.json` (requests, failures, warnings). These are the first places to look when tuning extraction.
 - Add a provider: one entry in `PRESETS` (and optionally `KEY_URLS`) in [`config.py`](doctrans/config.py). Any OpenAI-compatible endpoint works without code changes.
 

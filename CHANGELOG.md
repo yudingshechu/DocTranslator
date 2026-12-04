@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.4.0 – 2026-12-04
+
+**Academic journal layouts** (tested on Nature, Science, PNAS, Elsevier, OUP, Annual Reviews, Springer, law reviews, working papers, a printed web page)
+- New reading order for any number of columns: columns found from where paragraphs sit; wide items divide bands; figures and tables placed where they stand (column-spanning figures after the text above them, with their source line).
+- Footnote zone: small type starting with a note marker, with only small type below; body size measured on the upper half of pages (footnote-heavy law reviews); carried-over footnotes recognised and joined.
+- Display formulas rendered as images, never translated (math fonts/symbols, with their "(n)" number).
+- Printed web pages (landscape) are documents, not slides; browser headers/footers removed; inline links put back into their lines.
+- Rotated margin stamps dropped; fake spaces inside words removed ("go v ernment"); bold recognised from publishers' font names; numbered section headings at body size; frames around a title/abstract no longer make it a figure; reference lists without a heading kept in the original.
+
+**Bilingual PDF**
+- New option *Also make a bilingual PDF* (CLI `--pdf-bilingual`; automatic with layout B): two columns, original left, translation right, each paragraph pair starting at the same height; figures/tables side by side; formulas across both columns.
+
+**HTML**
+- Larger, more readable text; blue instead of red for titles and accents; toolbar to show both languages, the translation only or the original only, and to change the text size.
+
+**Fixes**
+- PDFs failed to compile when the file name had double spaces (or other characters TeX cannot open); every PDF is now compiled under a safe temporary name and renamed.
+- HTML: the A−/A+ buttons did not change most of the text (it was sized relative to the page root); they now resize everything.
+
+**Tests**
+- Ten more regression tests (three columns, printed web page, display formula, law-review footnotes, publisher font names, broken spaces, margin stamps, framed abstract, awkward file names, HTML text size): 17 in total.
+
+
 ## 0.3.1 – 2026-12-01
 
 **Scanned PDFs with an OCR text layer** (JSTOR, library scans) – previously every page picture was taken for a figure and the translation was typeset over the still-visible original words.

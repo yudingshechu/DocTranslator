@@ -88,6 +88,7 @@ class Settings:
     translate_notes: bool = False     # footnotes/endnotes (CLAUDE.md: keep untranslated)
     keep_references: bool = True      # reference list / bibliography stays in the original
     html_translation: bool = False    # also write <name>_译文.html
+    pdf_bilingual: bool = False       # also write <name>_对照.pdf (original | translation, aligned)
     html_bilingual: bool = False      # also write <name>_对照.html (original | translation)
     html_layout: str = "auto"         # PDFs: auto | page | reading  (auto: two-column papers and
                                       # scans → reading layout; slides and single-column → page layout)

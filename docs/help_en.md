@@ -19,6 +19,7 @@ More controls:
 
 - **Estimate size (free)**: shows how much text the document has, before you spend anything.
 - **Mock (no API – test layout)**: a provider that tries the whole workflow for free.
+- **Also make a bilingual PDF**: two columns, original left and translation right, paragraph by paragraph.
 - **Also make an HTML translation / a bilingual HTML**: extra files that open in any browser – papers, scans and reports as clean text with figure and table cards, slide decks page by page; the bilingual one shows original and translation side by side. **Open HTML** opens them. (*Advanced → HTML layout for PDFs* to force page or reading layout.)
 - **PDF layout** (Advanced): *Auto* treats landscape slide decks as slides – each slide stays a picture with the translation inside, plus its text below. Choose *Document* or *Slides* to override.
 - **Advanced options**: parallel requests, characters per request, glossary, footnotes, reference list (kept in the original by default), PDF on/off, extra instructions.

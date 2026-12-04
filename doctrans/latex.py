@@ -16,6 +16,7 @@ SYMBOLS = {"→": r"$\rightarrow$", "←": r"$\leftarrow$", "≈": r"$\approx$",
 PREAMBLE = r"""\documentclass[11pt]{ctexart}
 \usepackage[a4paper, top=2.5cm, bottom=2.5cm, left=2.8cm, right=2.5cm]{geometry}
 \usepackage{graphicx}
+\usepackage[export]{adjustbox}
 \usepackage{xcolor}
 \usepackage[breakable,skins]{tcolorbox}
 \usepackage{booktabs}
@@ -130,6 +131,12 @@ def md_to_tex(md: str) -> str:
             i += 1
             continue
         m = re.match(r"^!\[(.*?)\]\((.+?)\)\s*$", s)
+        if m and m.group(1) == "equation":
+            close_list()      # display formula: natural size (PNG carries its resolution), centred
+            out.append(r"\begin{center}\includegraphics[max width=\linewidth]{" + m.group(2).replace("\\", "/")
+                       + r"}\end{center}")
+            i += 1
+            continue
         if m:
             close_list()
             path = m.group(2).replace("\\", "/")
@@ -183,28 +190,46 @@ def md_to_tex(md: str) -> str:
     return "\n".join(out)
 
 
+def compile_tex(tex: Path, log=print, what: str = "PDF") -> Path | None:
+    """Run xelatex twice on `tex` and return the PDF next to it, or None.
+
+    TeX cannot open every file name: it collapses runs of spaces, and some
+    characters (%, #, braces, …) have special meanings. So the file is
+    compiled under a plain ASCII name in the same folder (relative image
+    paths keep working) and the PDF and log are renamed afterwards."""
+    xelatex = shutil.which("xelatex")
+    if not xelatex:
+        log(f"xelatex not found – wrote the .tex only ({what}; install MiKTeX/TeX Live)")
+        return None
+    pdf, logf = tex.with_suffix(".pdf"), tex.with_suffix(".log")
+    for p in (pdf, logf, tex.parent / "texput.log"):
+        if p.exists():
+            p.unlink()
+    job = tex.parent / f"_doctrans_build_{abs(hash(tex.name)) % 10**8}.tex"
+    shutil.copyfile(tex, job)
+    try:
+        for _ in (1, 2):
+            try:
+                subprocess.run([xelatex, "-interaction=nonstopmode", job.name],
+                               cwd=tex.parent, capture_output=True, timeout=900)
+            except subprocess.TimeoutExpired:
+                log(f"xelatex timed out ({what})")
+                return None
+        if job.with_suffix(".log").exists():
+            job.with_suffix(".log").replace(logf)
+        if job.with_suffix(".pdf").exists():
+            job.with_suffix(".pdf").replace(pdf)
+            return pdf
+        log(f"xelatex failed ({what}) – see {logf.name}")
+        return None
+    finally:
+        for ext in (".tex", ".aux", ".out", ".toc", ".log", ".pdf"):
+            p = job.with_suffix(ext)
+            if p.exists():
+                p.unlink()
+
+
 def build_pdf(md_path: Path, log=print) -> Path | None:
     tex = md_path.with_suffix(".tex")
     tex.write_text(md_to_tex(md_path.read_text(encoding="utf-8")), encoding="utf-8")
-    xelatex = shutil.which("xelatex")
-    if not xelatex:
-        log("xelatex not found – wrote .tex only (install MiKTeX/TeX Live for PDF)")
-        return None
-    pdf = tex.with_suffix(".pdf")
-    if pdf.exists():
-        pdf.unlink()
-    for run in (1, 2):
-        try:
-            subprocess.run([xelatex, "-interaction=nonstopmode", tex.name],
-                           cwd=tex.parent, capture_output=True, timeout=900)
-        except subprocess.TimeoutExpired:
-            log("xelatex timed out")
-            return None
-    if pdf.exists():
-        for ext in (".aux", ".log", ".out", ".toc"):
-            p = tex.with_suffix(ext)
-            if ext != ".log" and p.exists():
-                p.unlink()
-        return pdf
-    log(f"xelatex failed – see {tex.with_suffix('.log').name}")
-    return None
+    return compile_tex(tex, log, "PDF")

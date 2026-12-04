@@ -22,7 +22,12 @@ REF_HEAD = re.compile(
     r"works cited|literature( cited)?|sources|sources and literature|further reading|"
     r"literatur|literaturverzeichnis|literaturhinweise|quellen|quellenverzeichnis|quellen und literatur|"
     r"referenzen|bibliographie|références|références bibliographiques|bibliografía|bibliografia|"
+    r"references and notes|notes and references|literature cited|references cited|works consulted|"
+    r"bibliography and notes|sources and notes|cited literature|"
     r"参考文献|引用文献|参考書目|参考书目|参考资料|参考資料|引用・参考文献|文献|文獻|主要参考文献)\W*$", re.I)
+# A reference entry: "12. Xie, Y., Mei, Q. … (2023)." / "[3] A. Smith, J. Econ. Hist. 69, 685 (2009)."
+_REF_ENTRY = re.compile(r"^\s*(\[\d{1,3}\]|\d{1,3}\.)\s+\S.*\b(1[89]|20)\d{2}[a-z]?\b", re.S)
+_INITIALS = re.compile(r"\b[A-Z]\.\s?(-?[A-Z]\.\s?)?")
 
 
 def output_dir_for(input_path: str, settings) -> Path:
@@ -102,6 +107,19 @@ def _mark_untranslated(D: Document, s) -> None:
             b.translate = False
         if b.kind == "code":
             b.translate = False
+    # numbered reference lists without a recognised heading (Nature/Science style): a run of at
+    # least four consecutive entries with a number, author initials and a year
+    if keep_refs:
+        run: list = []
+        for b in D.blocks + [None]:
+            if (b is not None and b.kind in ("para", "list", "note") and len(b.text or "") < 700
+                    and _REF_ENTRY.match(b.text or "") and _INITIALS.search(b.text or "")):
+                run.append(b)
+                continue
+            if len(run) >= 4:
+                for x in run:
+                    x.translate = False
+            run = []
 
 
 def _collect(D: Document, s) -> list[Seg]:
@@ -204,7 +222,8 @@ def _ocr_figures(D: Document, s, log) -> None:
     if not s.translate_figures:
         return
     rasters = [b.figure for b in D.blocks if b.kind == "figure" and b.figure
-               and b.figure.kind == "raster" and not b.figure.labels and b.figure.image_path]
+               and b.figure.kind == "raster" and not b.figure.labels and b.figure.image_path
+               and not getattr(b.figure, "equation", False)]
     if not rasters:
         return
     if figures.ocr_available():
@@ -304,6 +323,14 @@ def run(input_path: str, settings, log: Callable = print,
         pdf = build_pdf(md, log)
         if pdf:
             log(f"Wrote {pdf.name}")
+    pdf_bi = None
+    if settings.build_pdf and (getattr(settings, "pdf_bilingual", False) or settings.layout == "B"):
+        progress(0.96, "Compiling bilingual PDF…")
+        from .bilingual_pdf import build_bilingual_pdf
+        pdf_bi = build_bilingual_pdf(D, settings, out_dir, md.name[: -len(md.suffix)].rsplit("_", 1)[0],
+                                     llm.model, len(tr.failed), log)
+        if pdf_bi:
+            log(f"Wrote {pdf_bi.name}")
     htmls = []
     if getattr(settings, "html_translation", False) or getattr(settings, "html_bilingual", False):
         progress(0.97, "Writing HTML…")
@@ -314,6 +341,7 @@ def run(input_path: str, settings, log: Callable = print,
         "input": str(input_path), "output_dir": str(out_dir), "markdown": str(md),
         "source_markdown": str(src_md), "pdf": str(pdf) if pdf else None,
         "html": [str(h) for h in htmls],
+        "pdf_bilingual": str(pdf_bi) if pdf_bi else None,
         "segments": len(segs), "failed_segments": len(tr.failed), "usage": llm.usage,
         "seconds": round(time.time() - t0, 1), "warnings": D.warnings,
     }

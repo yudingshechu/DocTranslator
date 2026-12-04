@@ -53,7 +53,7 @@ HAS_XELATEX = bool(shutil.which("xelatex"))
 FIELDS = ["preset", "api_key", "model", "target_lang", "layout", "pages",
           "base_url", "vision_model", "effort", "source_lang",
           "bracket_terms", "translate_figures", "figure_legend", "translate_tables", "translate_notes",
-          "term_pass", "ocr_scanned", "build_pdf", "keep_references", "html_translation", "html_bilingual",
+          "term_pass", "ocr_scanned", "build_pdf", "keep_references", "html_translation", "html_bilingual", "pdf_bilingual",
           "html_layout", "glossary_path", "extra_instructions",
           "concurrency", "batch_chars", "academic_rules", "pdf_mode", "output_dir"]
 
@@ -261,7 +261,7 @@ def do_translate(uploads, local_path, *vals):
         out_dir = Path(r["output_dir"])
         last_dir = str(out_dir)
         zip_path = shutil.make_archive(str(dl / out_dir.name), "zip", root_dir=out_dir)
-        for p in (r["markdown"], r.get("pdf")):
+        for p in (r["markdown"], r.get("pdf"), r.get("pdf_bilingual")):
             if p:
                 files.append(str(shutil.copy2(p, dl / Path(p).name)))
         files.append(zip_path)
@@ -366,6 +366,9 @@ with gr.Blocks(title="DocTranslator", analytics_enabled=False) as demo:
                                                info="Opens in any browser; PDFs keep their page layout.")
                 html_bilingual = gr.Checkbox(S0.html_bilingual, label="Also make a bilingual HTML",
                                              info="Original and translation side by side.")
+                pdf_bilingual = gr.Checkbox(S0.pdf_bilingual and HAS_XELATEX, interactive=HAS_XELATEX,
+                                            label="Also make a bilingual PDF",
+                                            info="Two columns: original | translation, paragraph by paragraph.")
         with gr.Column(scale=1):
             gr.Markdown("### 2 · Provider", elem_classes="step")
             preset = gr.Dropdown(list(PRESETS), value=S0.preset, label="AI provider")
@@ -457,7 +460,7 @@ with gr.Blocks(title="DocTranslator", analytics_enabled=False) as demo:
 
     comps = [preset, api_key, model, target_lang, layout, pages, base_url, vision_model, effort, source_lang,
              bracket_terms, translate_figures, figure_legend, translate_tables, translate_notes, term_pass,
-             ocr_scanned, build_pdf, keep_references, html_translation, html_bilingual, html_layout,
+             ocr_scanned, build_pdf, keep_references, html_translation, html_bilingual, pdf_bilingual, html_layout,
              glossary_path, extra_instructions, concurrency, batch_chars,
              academic_rules, pdf_mode, output_dir]
     assert len(comps) == len(FIELDS)

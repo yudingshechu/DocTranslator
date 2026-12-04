@@ -35,7 +35,8 @@ def _list_item(t: str) -> str:
 
 def translators_note(D: Document, s, model: str, failed: int) -> str:
     cjk = s.target_lang in CJK_TARGETS
-    nfig = sum(1 for b in D.blocks if b.kind == "figure")
+    nfig = sum(1 for b in D.blocks if b.kind == "figure" and not getattr(b.figure, "equation", False))
+    neq = sum(1 for b in D.blocks if b.kind == "figure" and getattr(b.figure, "equation", False))
     if cjk:
         items = [
             f"本译文由 DocTranslator 调用 `{model}` 自动翻译生成（{dt.date.today():%Y-%m-%d}），未经人工校对，引用前请核对原文。",
@@ -53,6 +54,8 @@ def translators_note(D: Document, s, model: str, failed: int) -> str:
         elif nfig and s.translate_figures:
             items.append("图表：图中文字已替换为译文" + ("，图下附原文—译文对照" if s.figure_legend else "")
                          + "；未改动的原图另存于 `images/` 目录（文件名以 `_orig` 结尾）。")
+        if neq:
+            items.append(f"公式：原文中的 {neq} 个独立公式以图片形式保留，未作翻译；行内公式保持原样。")
         if D.warnings or failed:
             w = "；".join(D.warnings[:8])
             if failed:
@@ -112,6 +115,8 @@ def render(D: Document, s, model: str, failed: int, mode: str = "target") -> str
                 out.append(f"**{T(b.caption)}**\n")
             rows = b.zh_rows if (tgt and b.zh_rows) else b.rows
             out.append(_table_md(rows or []) + "\n")
+        elif k == "figure" and b.figure and getattr(b.figure, "equation", False):
+            out.append(f"![equation]({b.figure.orig_path})\n")
         elif k == "figure" and b.figure and b.figure.slide:
             out.extend(_slide_md(b.figure, tgt, bilingual, cjk))
         elif k == "figure" and b.figure:
